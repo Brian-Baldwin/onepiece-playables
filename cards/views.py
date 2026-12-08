@@ -1,0 +1,132 @@
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+from django.core.paginator import Paginator
+from django.db.models import Prefetch, Q
+from django.shortcuts import get_object_or_404, render
+
+from .models import LISTED_RARITIES, Card, Finish, FinishPrice, Printing, Rarity, Set, SyncRun
+
+COLORS = ["Red", "Green", "Blue", "Purple", "Black", "Yellow"]
+
+SORTS = {
+    "price": ("-market_price", "printing__card__number"),
+    "price_asc": ("market_price", "printing__card__number"),
+    "number": ("printing__card__number", "-market_price"),
+    "name": ("printing__card__name", "-market_price"),
+    "newest": ("-printing__set__published_on", "printing__card__number"),
+}
+
+PAGE_SIZE = 100
+
+
+# Largest value FinishPrice.market_price can hold (max_digits=10, decimal_places=2).
+MAX_PRICE = Decimal("99999999.99")
+
+
+def _last_sync() -> SyncRun | None:
+    return SyncRun.objects.filter(status=SyncRun.Status.SUCCESS, is_partial=False).first()
+
+
+def parse_min_price(raw: str | None, threshold: Decimal) -> Decimal | None:
+    """A visitor-chosen minimum price, or None when it doesn't raise the threshold.
+
+    Rejects anything that isn't a finite number, and clamps to what the price
+    column can hold so the query never fails validation.
+    """
+    try:
+        value = Decimal((raw or "").strip())
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or value <= threshold:
+        return None
+    return min(value, MAX_PRICE).quantize(Decimal("0.01"))
+
+
+def playables(request):
+    threshold = settings.PLAYABLE_MIN_PRICE
+    params = request.GET
+
+    selected_sets = [s for s in params.getlist("set") if s]
+    selected_rarities = [r for r in params.getlist("rarity") if r in LISTED_RARITIES]
+    finish = params.get("finish", "")
+    color = params.get("color", "")
+    query = params.get("q", "").strip()
+    sort = params.get("sort", "price")
+    if sort not in SORTS:
+        sort = "price"
+    min_price = parse_min_price(params.get("min"), threshold)
+
+    base = FinishPrice.objects.playables(min_price)
+    rows = base.select_related("printing__card", "printing__set")
+    if selected_sets:
+        rows = rows.filter(printing__set__code__in=selected_sets)
+    if selected_rarities:
+        rows = rows.filter(printing__rarity__in=selected_rarities)
+    if finish in Finish.values:
+        rows = rows.filter(finish=finish)
+    if color in COLORS:
+        rows = rows.filter(printing__card__colors__icontains=color)
+    if query:
+        rows = rows.filter(Q(printing__card__name__icontains=query) | Q(printing__card__number__iexact=query))
+    rows = rows.order_by(*SORTS[sort])
+
+    page = Paginator(rows, PAGE_SIZE).get_page(params.get("page"))
+
+    # Only offer sets that have something in the list.
+    set_ids = base.values("printing__set_id").distinct()
+    sets = Set.objects.filter(id__in=set_ids).order_by("-published_on", "code")
+
+    querystring = params.copy()
+    querystring.pop("page", None)
+
+    return render(
+        request,
+        "cards/playables.html",
+        {
+            "page": page,
+            "sets": sets,
+            "rarities": [(value, label) for value, label in Rarity.choices if value in LISTED_RARITIES],
+            "finishes": Finish.choices,
+            "colors": COLORS,
+            "selected_sets": selected_sets,
+            "selected_rarities": selected_rarities,
+            "finish": finish,
+            "color": color,
+            "query": query,
+            "sort": sort,
+            "min_price": min_price or "",
+            "threshold": threshold,
+            "querystring": querystring.urlencode(),
+            "last_sync": _last_sync(),
+        },
+    )
+
+
+def card_detail(request, number):
+    card = get_object_or_404(
+        Card.objects.prefetch_related(
+            Prefetch(
+                "printings",
+                queryset=Printing.objects.select_related("set")
+                .prefetch_related("prices")
+                .order_by("set__published_on", "tcgplayer_product_id"),
+            )
+        ),
+        number=number,
+    )
+    printings = list(card.printings.all())
+    standard = [p for p in printings if p.is_standard_art and p.rarity in LISTED_RARITIES]
+    variants = [p for p in printings if p not in standard]
+    return render(
+        request,
+        "cards/card_detail.html",
+        {
+            "card": card,
+            "standard": standard,
+            "variants": variants,
+            "hero": (standard or printings or [None])[0],
+            "threshold": settings.PLAYABLE_MIN_PRICE,
+            "last_sync": _last_sync(),
+        },
+    )

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync One Piece TCG prices from TCGCSV
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/onepiece-playables/deploy
+ExecStart=/usr/bin/docker compose run --rm --no-deps web python manage.py sync_prices

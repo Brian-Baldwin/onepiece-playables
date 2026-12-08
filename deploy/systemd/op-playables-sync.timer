@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily One Piece TCG price sync
+
+[Timer]
+# TCGCSV publishes around 20:00 UTC. The second run is a catch-up; it exits
+# immediately when there's no new data.
+OnCalendar=*-*-* 21:00:00 UTC
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

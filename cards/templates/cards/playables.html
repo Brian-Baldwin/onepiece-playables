@@ -1,0 +1,128 @@
+{% extends "cards/base.html" %}
+{% load humanize %}
+
+{% block content %}
+<form class="filters" method="get" id="filters">
+  <label class="field">
+    <span>Set</span>
+    <select name="set">
+      <option value="">All sets</option>
+      {% for s in sets %}
+        <option value="{{ s.code }}"{% if s.code in selected_sets %} selected{% endif %}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <fieldset class="field">
+    <legend>Rarity</legend>
+    <div class="toggles">
+      {% for value, label in rarities %}
+        <label class="toggle"><input type="checkbox" name="rarity" value="{{ value }}"{% if value in selected_rarities %} checked{% endif %}><span title="{{ label }}">{{ value }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <label class="field">
+    <span>Finish</span>
+    <select name="finish">
+      <option value="">Any</option>
+      {% for value, label in finishes %}
+        <option value="{{ value }}"{% if value == finish %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label class="field">
+    <span>Color</span>
+    <select name="color">
+      <option value="">Any</option>
+      {% for c in colors %}
+        <option value="{{ c }}"{% if c == color %} selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label class="field">
+    <span>Min price</span>
+    <input type="number" name="min" min="{{ threshold }}" step="0.5" placeholder="{{ threshold }}" value="{{ min_price }}" inputmode="decimal">
+  </label>
+
+  <label class="field grow">
+    <span>Search</span>
+    <input type="search" name="q" value="{{ query }}" placeholder="Card name or number">
+  </label>
+
+  <label class="field">
+    <span>Sort</span>
+    <select name="sort">
+      <option value="price"{% if sort == "price" %} selected{% endif %}>Price: high to low</option>
+      <option value="price_asc"{% if sort == "price_asc" %} selected{% endif %}>Price: low to high</option>
+      <option value="number"{% if sort == "number" %} selected{% endif %}>Card number</option>
+      <option value="name"{% if sort == "name" %} selected{% endif %}>Name</option>
+      <option value="newest"{% if sort == "newest" %} selected{% endif %}>Newest set</option>
+    </select>
+  </label>
+
+  <div class="actions">
+    <button type="submit">Apply</button>
+    <a href="{% url 'cards:playables' %}">Reset</a>
+  </div>
+</form>
+
+<p class="count">{{ page.paginator.count|intcomma }} printing{{ page.paginator.count|pluralize }} at ${{ min_price|default:threshold }} or more</p>
+
+{% if page.object_list %}
+<table class="cards">
+  <thead>
+    <tr>
+      <th class="img"><span class="sr-only">Image</span></th>
+      <th>Card</th>
+      <th>Set</th>
+      <th>Rarity</th>
+      <th>Finish</th>
+      <th class="num">Market</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for fp in page.object_list %}
+      {% with p=fp.printing card=fp.printing.card %}
+      <tr>
+        <td class="img">
+          {% if p.image_url %}<img src="{{ p.image_url }}" alt="" loading="lazy" width="50" height="70">{% endif %}
+        </td>
+        <td>
+          <a class="card-name" href="{% url 'cards:card_detail' card.number %}">{{ card.name }}</a>
+          <div class="meta">
+            <span class="mono">{{ card.number }}</span>
+            {% for c in card.color_list %}<span class="pip pip-{{ c|lower }}" title="{{ c }}"></span>{% endfor %}
+            {% if card.card_type %}<span>{{ card.card_type }}</span>{% endif %}
+          </div>
+        </td>
+        <td><span class="set-code">{{ p.set.code }}</span>{% if p.variant != "base" %} <span class="tag">{{ p.get_variant_display }}</span>{% endif %}</td>
+        <td><span class="rarity rarity-{{ p.rarity|lower }}">{{ p.rarity }}</span></td>
+        <td>{{ fp.get_finish_display }}</td>
+        <td class="num"><a href="{{ p.url }}" rel="noopener" target="_blank" title="View on TCGplayer">${{ fp.market_price }}</a></td>
+      </tr>
+      {% endwith %}
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page.paginator.num_pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{{ querystring }}{% if querystring %}&{% endif %}page={{ page.previous_page_number }}">&larr; Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ querystring }}{% if querystring %}&{% endif %}page={{ page.next_page_number }}">Next &rarr;</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p class="empty">No cards match these filters.</p>
+{% endif %}
+
+<script>
+  // Apply filters as soon as a select or checkbox changes; the Apply button covers no-JS.
+  document.getElementById("filters").addEventListener("change", (e) => {
+    if (e.target.matches("select, input[type=checkbox]")) e.currentTarget.requestSubmit();
+  });
+</script>
+{% endblock %}
