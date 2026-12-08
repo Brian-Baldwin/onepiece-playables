@@ -45,8 +45,10 @@ def _extended(product: dict) -> dict[str, str]:
 
 
 def _cost(value: str | None) -> int | None:
+    if not value:
+        return None
     try:
-        return int(value) if value not in (None, "") else None
+        return int(value)
     except ValueError:
         return None
 

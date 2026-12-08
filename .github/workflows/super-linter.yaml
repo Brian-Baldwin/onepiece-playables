@@ -15,6 +15,9 @@ on:
 jobs:
   run-lint:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write  # super-linter reports each linter as a commit status
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -29,3 +32,9 @@ jobs:
           VALIDATE_ALL_CODEBASE: false
           DEFAULT_BRANCH: "main"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Formatting, import order and linting are handled by ruff
+          # (see pyproject.toml); pylint has its own workflow.
+          VALIDATE_PYTHON_BLACK: false
+          VALIDATE_PYTHON_FLAKE8: false
+          VALIDATE_PYTHON_ISORT: false
+          VALIDATE_PYTHON_PYLINT: false

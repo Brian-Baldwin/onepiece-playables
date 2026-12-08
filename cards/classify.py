@@ -165,7 +165,7 @@ class Classification:
 
 
 def is_card_number(value: str | None) -> bool:
-    return bool(value) and bool(_CARD_NUMBER.match(value))
+    return bool(value and _CARD_NUMBER.match(value))
 
 
 def normalize_rarity(value: str | None) -> str:
