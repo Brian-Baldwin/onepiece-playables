@@ -1,0 +1,33 @@
+{% extends "cards/base.html" %}
+
+{% block title %}{{ card.name }} ({{ card.number }}) · OP Playables{% endblock %}
+
+{% block content %}
+<p class="back"><a href="{% url 'cards:playables' %}">&larr; All playables</a></p>
+
+<article class="card-detail">
+  {% if hero and hero.image_url %}
+    <img class="hero" src="{{ hero.image_url_large }}" alt="{{ card.name }}" width="300" height="419">
+  {% endif %}
+  <div>
+    <h1>{{ card.name }}</h1>
+    <p class="meta">
+      <span class="mono">{{ card.number }}</span>
+      {% for c in card.color_list %}<span class="pip pip-{{ c|lower }}" title="{{ c }}"></span> {{ c }}{% endfor %}
+      {% if card.card_type %}· {{ card.card_type }}{% endif %}
+      {% if card.cost is not None %}· Cost {{ card.cost }}{% endif %}
+    </p>
+    {% if card.playable_override is True %}<p class="note">Always listed (manual override).</p>{% endif %}
+    {% if card.playable_override is False %}<p class="note">Never listed (manual override).</p>{% endif %}
+
+    <h2>Standard printings</h2>
+    {% include "cards/_printing_table.html" with printings=standard empty="No standard-art common, uncommon or rare printings." %}
+
+    {% if variants %}
+      <h2>Other printings</h2>
+      <p class="hint">Alternate art, SP, promos and other rarities. Priced for collectors, so they're not in the main list.</p>
+      {% include "cards/_printing_table.html" with printings=variants %}
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

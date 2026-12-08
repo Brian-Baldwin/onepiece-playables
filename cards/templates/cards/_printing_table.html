@@ -1,0 +1,34 @@
+{% if printings %}
+<table class="cards compact">
+  <thead>
+    <tr><th>Set</th><th>Printing</th><th>Rarity</th><th>Finish</th><th class="num">Market</th></tr>
+  </thead>
+  <tbody>
+    {% for p in printings %}
+      {% for fp in p.prices.all %}
+        <tr>
+          <td><span class="set-code">{{ p.set.code }}</span></td>
+          <td>{{ p.get_variant_display }}</td>
+          <td><span class="rarity rarity-{{ p.rarity|lower }}">{{ p.rarity|default:"—" }}</span></td>
+          <td>{{ fp.get_finish_display }}</td>
+          <td class="num">
+            {% if fp.market_price is not None %}
+              <a href="{{ p.url }}" rel="noopener" target="_blank"{% if fp.market_price >= threshold and p.is_standard_art %} class="above"{% endif %}>${{ fp.market_price }}</a>
+            {% else %}<span class="muted">No data</span>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td><span class="set-code">{{ p.set.code }}</span></td>
+          <td>{{ p.get_variant_display }}</td>
+          <td><span class="rarity rarity-{{ p.rarity|lower }}">{{ p.rarity|default:"—" }}</span></td>
+          <td>—</td>
+          <td class="num"><span class="muted">No data</span></td>
+        </tr>
+      {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">{{ empty }}</p>
+{% endif %}
