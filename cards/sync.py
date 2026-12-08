@@ -281,7 +281,7 @@ def run_sync(
                 products = client.products(set_obj.tcgplayer_group_id)
                 prices = client.prices(set_obj.tcgplayer_group_id)
                 stats.update(sync_set(set_obj, products, prices, as_of=source_updated))
-            except Exception as exc:  # keep going; report at the end
+            except Exception as exc:  # pylint: disable=broad-exception-caught  # keep going; report at the end
                 log.exception("Sync failed for set %s", label)
                 errors.append(f"{label}: {exc}")
 
@@ -290,7 +290,7 @@ def run_sync(
 
         run.status = SyncRun.Status.FAILED if errors else SyncRun.Status.SUCCESS
         run.message = "\n".join(errors)
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         run.status = SyncRun.Status.FAILED
         run.message = traceback.format_exc()
         log.exception("Sync failed")

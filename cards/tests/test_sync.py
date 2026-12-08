@@ -1,3 +1,4 @@
+# pylint: disable=protected-access  # tests set up the fake client's price data
 from datetime import UTC, datetime
 from decimal import Decimal
 
