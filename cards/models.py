@@ -27,8 +27,9 @@ class Finish(models.TextChoices):
     FOIL = "foil", "Foil"
 
     @classmethod
-    def from_tcgplayer(cls, sub_type_name: str) -> "Finish | None":
-        return {"normal": cls.NORMAL, "foil": cls.FOIL}.get((sub_type_name or "").strip().lower())
+    def from_tcgplayer(cls, sub_type_name: str | None) -> "Finish | None":
+        key = (sub_type_name or "").strip().lower()
+        return cls(key) if key in cls.values else None
 
 
 class Set(models.Model):

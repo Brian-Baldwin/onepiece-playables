@@ -16,3 +16,28 @@ extend-exclude = ["cards/migrations"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "DJ"]
+
+[tool.pylint.main]
+load-plugins = ["pylint_django"]
+django-settings-module = "config.test_settings"
+ignore-paths = ["cards/migrations"]
+
+[tool.pylint.format]
+max-line-length = 110  # match ruff
+
+[tool.pylint."messages control"]
+disable = [
+  # Docstrings aren't required in this project.
+  "missing-module-docstring",
+  "missing-class-docstring",
+  "missing-function-docstring",
+  # Django Meta/Admin/AppConfig classes legitimately have no public methods.
+  "too-few-public-methods",
+  # pytest fixtures are injected by parameter name.
+  "redefined-outer-name",
+  # Size heuristics (locals/branches/returns/statements); not enforced by ruff either.
+  "too-many-locals",
+  "too-many-branches",
+  "too-many-statements",
+  "too-many-return-statements",
+]

@@ -60,7 +60,7 @@ def test_classify_name(name, number, variant, clean):
 
 
 def test_known_name_tags_are_not_reported():
-    assert classify_name("Mr.1 (Daz.Bonez)", "OP01-083").unrecognized_tags == []
+    assert classify_name("Mr.1 (Daz.Bonez)", "OP01-083").unrecognized_tags == []  # pylint: disable=use-implicit-booleaness-not-comparison
 
 
 def test_unknown_tags_are_kept_and_reported():
