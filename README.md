@@ -88,6 +88,8 @@ The site runs as static files, so nothing is billed between updates:
 
 ### Running it
 
+- **Change the alert email:** rerun the `cloudformation deploy` command from step 1 of
+  the setup with the new address, then confirm the new subscription email.
 - **Change the password:** set `LOGIN_HASH` again and rerun the deploy.
 - **Edit cards (`playable_override`):** there's no online admin. With the AWS CLI
   signed in locally and `DJANGO_DEBUG=1`:
