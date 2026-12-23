@@ -4,6 +4,7 @@ __pycache__/
 .env
 db.sqlite3
 staticfiles/
+dist/
 .pytest_cache/
 .ruff_cache/
 deploy/backups/

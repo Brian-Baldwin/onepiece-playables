@@ -7,5 +7,6 @@ deploy
 .env
 db.sqlite3
 staticfiles
+dist
 .pytest_cache
 .ruff_cache
