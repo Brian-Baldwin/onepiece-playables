@@ -1,0 +1,6 @@
+# What the Lambda package needs from ../../requirements.txt: no web server and
+# no Postgres driver. boto3 comes with the Lambda runtime.
+Django>=6.0,<6.1
+dj-database-url>=3.0
+requests>=2.32
+whitenoise>=6.9

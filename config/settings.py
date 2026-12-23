@@ -134,5 +134,9 @@ TCGCSV_USER_AGENT = os.environ.get("TCGCSV_USER_AGENT", "onepiece-playables/0.1"
 # Pause between requests so the daily sync stays polite.
 TCGCSV_REQUEST_DELAY = float(os.environ.get("TCGCSV_REQUEST_DELAY", "0.2"))
 
+# AWS hosting (see deploy/aws).
+AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
+AWS_PUBLISH_FUNCTION = "op-playables-publish"
+
 # Optional dead-man's-switch URL (e.g. healthchecks.io), pinged after each sync.
 HEALTHCHECK_URL = os.environ.get("HEALTHCHECK_URL", "")

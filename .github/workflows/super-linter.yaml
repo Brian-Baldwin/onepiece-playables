@@ -38,3 +38,16 @@ jobs:
           VALIDATE_PYTHON_FLAKE8: false
           VALIDATE_PYTHON_ISORT: false
           VALIDATE_PYTHON_PYLINT: false
+          # v4's cfn-lint predates the Lambda features in deploy/aws; the job
+          # below runs a current one.
+          VALIDATE_CLOUDFORMATION: false
+
+  cloudformation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Lint the AWS templates
+        run: pipx run cfn-lint -r us-east-1 -t deploy/aws/template.yaml deploy/aws/bootstrap.yaml

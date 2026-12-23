@@ -17,7 +17,7 @@ class Command(BaseCommand):
             help="Directory to write to (default: dist/).",
         )
 
-    def handle(self, *args, output, **options):
+    def handle(self, *args, output=None, **options):
         try:
             stats = export_site(output)
         except ExportError as exc:

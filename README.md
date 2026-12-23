@@ -1,6 +1,6 @@
 # One Piece TCG Playables
 
-A website listing One Piece TCG commons, uncommons and rares that are worth more
+A site listing One Piece TCG commons, uncommons and rares that are worth more
 than bulk ($1 by default). Prices come from TCGplayer market prices via
 [TCGCSV](https://tcgcsv.com) and refresh daily. New sets are picked up
 automatically.
@@ -44,6 +44,78 @@ to sync specific sets.
 
 Without the dev container, set `DJANGO_DEBUG=1`; with no `DATABASE_URL` the app
 falls back to SQLite.
+
+## Deployment (AWS)
+
+The site runs as static files, so nothing is billed between updates:
+
+- **CloudFront** serves the pages from a private S3 bucket, behind a password.
+- **Lambda** (`op-playables-publish`) runs at 21:00 and 03:00 UTC: it fetches the
+  SQLite database from S3, syncs prices, rebuilds the pages and uploads what
+  changed. If a sync fails, the live site stays as it was and you get an email.
+- **GitHub Actions** deploys every push to `main` once the tests pass.
+
+### First-time setup
+
+1. In [AWS CloudShell](https://us-east-1.console.aws.amazon.com/cloudshell/home?region=us-east-1),
+   create the deploy access, alerts and a $1 monthly budget:
+
+   ```sh
+   git clone https://github.com/Brian-Baldwin/onepiece-playables && cd onepiece-playables
+   aws cloudformation deploy --region us-east-1 \
+     --stack-name op-playables-bootstrap \
+     --template-file deploy/aws/bootstrap.yaml \
+     --capabilities CAPABILITY_NAMED_IAM \
+     --parameter-overrides AlertEmail=you@example.com
+   aws cloudformation describe-stacks --region us-east-1 \
+     --stack-name op-playables-bootstrap --query "Stacks[0].Outputs"
+   ```
+
+   Add `CreateGitHubProvider=false` to the overrides if the account already has a
+   GitHub Actions identity provider. Confirm the subscription email from AWS.
+2. Pick a login and get its hash: `bash deploy/aws/login-hash.sh`. Use a long
+   random password.
+3. Save both as repository secrets:
+
+   ```sh
+   gh secret set AWS_ROLE_ARN   # DeployRoleArn from step 1
+   gh secret set LOGIN_HASH     # output of step 2
+   ```
+
+4. Push to `main`, or run **Deploy to AWS** from the Actions tab. The first run
+   takes several minutes and also does the first price sync. The site's address
+   is `SiteUrl` in the Deploy step's output.
+
+### Running it
+
+- **Change the password:** set `LOGIN_HASH` again and rerun the deploy.
+- **Edit cards (`playable_override`):** there's no online admin. With the AWS CLI
+  signed in locally and `DJANGO_DEBUG=1`:
+
+  ```sh
+  python manage.py pull_db            # replaces db.sqlite3, keeping a .bak
+  python manage.py createsuperuser    # first time only
+  python manage.py runserver          # edit at http://localhost:8000/admin/
+  python manage.py push_db            # uploads and rebuilds the site
+  ```
+
+  If a price sync ran in between, `push_db` refuses; pull and edit again.
+- **Sync now:** `aws lambda invoke --function-name op-playables-publish --cli-read-timeout 660 out.json`
+- **Logs:** `aws logs tail /aws/lambda/op-playables-publish --since 1d`
+- **Restore the database:** replaced versions are kept for 14 days. List them,
+  copy one back, then rerun the deploy to rebuild the pages:
+
+  ```sh
+  BUCKET=op-playables-data-<account id>
+  aws s3api list-object-versions --bucket $BUCKET --prefix db.sqlite3
+  aws s3api copy-object --bucket $BUCKET --key db.sqlite3 \
+    --copy-source "$BUCKET/db.sqlite3?versionId=<version id>"
+  ```
+
+- **Remove everything:** empty the site bucket (`aws s3 rm s3://op-playables-site-<account id> --recursive`)
+  and the artifacts bucket, then delete the stacks `op-playables` and
+  `op-playables-bootstrap`, in that order. The database bucket is kept; delete it
+  yourself if you don't want the price history.
 
 ## Deployment (Linux VPS)
 
