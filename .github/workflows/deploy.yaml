@@ -1,0 +1,71 @@
+---
+name: Deploy to AWS
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  test:
+    uses: ./.github/workflows/django.yaml
+
+  deploy:
+    needs: test
+    # The AWS role only trusts main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # lets the job sign in to AWS without stored keys
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52  # v3
+        with:
+          use-installer: true
+      - name: Build the Lambda package
+        run: deploy/aws/build.sh
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Deploy
+        env:
+          LOGIN_HASH: ${{ secrets.LOGIN_HASH }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          sam deploy \
+            --template-file deploy/aws/template.yaml \
+            --stack-name op-playables \
+            --s3-bucket "op-playables-artifacts-$account" \
+            --parameter-overrides "LoginHash=$LOGIN_HASH" \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+      - name: Rebuild the site
+        run: |
+          aws lambda invoke \
+            --function-name op-playables-publish \
+            --cli-binary-format raw-in-base64-out \
+            --cli-read-timeout 660 \
+            --payload '{"mode": "republish"}' \
+            --query FunctionError --output text \
+            result.json > error.txt
+          cat result.json
+          grep -qx None error.txt

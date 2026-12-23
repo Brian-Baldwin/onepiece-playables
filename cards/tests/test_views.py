@@ -25,6 +25,7 @@ def test_list_shows_playables(client, synced):
     assert response.status_code == 200
     assert listed_ids(response) == {10, 20}
     assert b"Satori" in response.content
+    assert b"_in_1000x1000.jpg 2x" in response.content
 
 
 @pytest.mark.parametrize(

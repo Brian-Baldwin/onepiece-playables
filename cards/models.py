@@ -106,6 +106,10 @@ class Printing(models.Model):
         return self.variant in STANDARD_ART_VARIANTS
 
     @property
+    def image_url_medium(self) -> str:
+        return self.image_url.replace("_200w.", "_400w.") if self.image_url else ""
+
+    @property
     def image_url_large(self) -> str:
         return self.image_url.replace("_200w.", "_in_1000x1000.") if self.image_url else ""
 

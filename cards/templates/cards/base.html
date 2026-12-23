@@ -7,7 +7,7 @@
   <meta name="description" content="One Piece TCG commons, uncommons and rares that are worth more than bulk, updated daily from TCGplayer market prices.">
   <link rel="stylesheet" href="{% static 'cards/site.css' %}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="site-header">
     <div class="wrap">
       <a class="brand" href="{% url 'cards:playables' %}">OP Playables</a>

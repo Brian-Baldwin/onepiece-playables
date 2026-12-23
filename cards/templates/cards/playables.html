@@ -1,8 +1,10 @@
 {% extends "cards/base.html" %}
-{% load humanize %}
+{% load humanize static %}
+
+{% block body_class %}full-width{% endblock %}
 
 {% block content %}
-<form class="filters" method="get" id="filters">
+<form class="filters" method="get" id="filters" data-threshold="{{ threshold }}">
   <label class="field">
     <span>Set</span>
     <select name="set">
@@ -72,41 +74,32 @@
 <p class="count">{{ page.paginator.count|intcomma }} printing{{ page.paginator.count|pluralize }} at ${{ min_price|default:threshold }} or more</p>
 
 {% if page.object_list %}
-<table class="cards">
-  <thead>
-    <tr>
-      <th class="img"><span class="sr-only">Image</span></th>
-      <th>Card</th>
-      <th>Set</th>
-      <th>Rarity</th>
-      <th>Finish</th>
-      <th class="num">Market</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for fp in page.object_list %}
-      {% with p=fp.printing card=fp.printing.card %}
-      <tr>
-        <td class="img">
-          {% if p.image_url %}<img src="{{ p.image_url }}" alt="" loading="lazy" width="50" height="70">{% endif %}
-        </td>
-        <td>
-          <a class="card-name" href="{% url 'cards:card_detail' card.number %}">{{ card.name }}</a>
-          <div class="meta">
-            <span class="mono">{{ card.number }}</span>
-            {% for c in card.color_list %}<span class="pip pip-{{ c|lower }}" title="{{ c }}"></span>{% endfor %}
-            {% if card.card_type %}<span>{{ card.card_type }}</span>{% endif %}
-          </div>
-        </td>
-        <td><span class="set-code">{{ p.set.code }}</span>{% if p.variant != "base" %} <span class="tag">{{ p.get_variant_display }}</span>{% endif %}</td>
-        <td><span class="rarity rarity-{{ p.rarity|lower }}">{{ p.rarity }}</span></td>
-        <td>{{ fp.get_finish_display }}</td>
-        <td class="num"><a href="{{ p.url }}" rel="noopener" target="_blank" title="View on TCGplayer">${{ fp.market_price }}</a></td>
-      </tr>
-      {% endwith %}
-    {% endfor %}
-  </tbody>
-</table>
+<ul class="tiles">
+  {% for fp in page.object_list %}
+    {% with p=fp.printing card=fp.printing.card %}
+    <li class="tile"{% if static_site %} data-set="{{ p.set.code }}" data-rarity="{{ p.rarity }}" data-finish="{{ fp.finish }}" data-colors="{{ card.colors }}" data-price="{{ fp.market_price }}" data-number="{{ card.number }}" data-name="{{ card.name }}" data-published="{{ p.set.published_on|date:'Y-m-d' }}"{% endif %}>
+      {% if p.image_url %}
+        <a class="tile-img" href="{% url 'cards:card_detail' card.number %}" tabindex="-1" aria-hidden="true">
+          <img src="{{ p.image_url_medium }}" srcset="{{ p.image_url_medium }} 1x, {{ p.image_url_large }} 2x" alt="" loading="lazy" width="240" height="336">
+        </a>
+      {% endif %}
+      <div class="tile-body">
+        <h2 class="tile-name"><a class="card-name" href="{% url 'cards:card_detail' card.number %}">{{ card.name }}</a></h2>
+        <p class="tile-set">{{ p.set.code }}: {{ p.set.name }}</p>
+        <p class="tile-sub">{{ p.get_rarity_display }}, #{{ card.number }}</p>
+        <div class="meta">
+          {% for c in card.color_list %}<span class="pip pip-{{ c|lower }}" title="{{ c }}"></span>{% endfor %}
+          {% if card.card_type %}<span>{{ card.card_type }}</span>{% endif %}
+          {% if p.variant != "base" %}<span class="tag">{{ p.get_variant_display }}</span>{% endif %}
+        </div>
+        <p class="tile-finish">{{ fp.get_finish_display }}</p>
+        <a class="tile-price" href="{{ p.url }}" rel="noopener" target="_blank" title="View on TCGplayer">${{ fp.market_price }}</a>
+        <p class="tile-label">Market price</p>
+      </div>
+    </li>
+    {% endwith %}
+  {% endfor %}
+</ul>
 
 {% if page.paginator.num_pages > 1 %}
 <nav class="pager" aria-label="Pages">
@@ -125,4 +118,5 @@
     if (e.target.matches("select, input[type=checkbox]")) e.currentTarget.requestSubmit();
   });
 </script>
+{% if static_site %}<script src="{% static 'cards/playables.js' %}"></script>{% endif %}
 {% endblock %}

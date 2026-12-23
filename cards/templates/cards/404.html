@@ -1,0 +1,8 @@
+{% extends "cards/base.html" %}
+
+{% block title %}Page not found · OP Playables{% endblock %}
+
+{% block content %}
+<h1>Page not found</h1>
+<p>This card may have dropped below the listing price. <a href="{% url 'cards:playables' %}">See all playables</a>.</p>
+{% endblock %}

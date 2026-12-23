@@ -1,11 +1,13 @@
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Q
+from django.db.models import Q
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404, render
 
-from .models import LISTED_RARITIES, Card, Finish, FinishPrice, Printing, Rarity, Set, SyncRun
+from .models import LISTED_RARITIES, Card, Finish, FinishPrice, Rarity, Set, SyncRun
 
 COLORS = ["Red", "Green", "Blue", "Purple", "Black", "Yellow"]
 
@@ -24,7 +26,7 @@ PAGE_SIZE = 100
 MAX_PRICE = Decimal("99999999.99")
 
 
-def _last_sync() -> SyncRun | None:
+def last_sync() -> SyncRun | None:
     return SyncRun.objects.filter(status=SyncRun.Status.SUCCESS, is_partial=False).first()
 
 
@@ -43,9 +45,10 @@ def parse_min_price(raw: str | None, threshold: Decimal) -> Decimal | None:
     return min(value, MAX_PRICE).quantize(Decimal("0.01"))
 
 
-def playables(request):
+def playables_context(params: QueryDict | dict, page_size: int | None = PAGE_SIZE) -> dict:
+    """Everything the list page needs except the sync date. No page size means one big page."""
     threshold = settings.PLAYABLE_MIN_PRICE
-    params = request.GET
+    params = params if isinstance(params, QueryDict) else QueryDict(urlencode(params, doseq=True))
 
     selected_sets = [s for s in params.getlist("set") if s]
     selected_rarities = [r for r in params.getlist("rarity") if r in LISTED_RARITIES]
@@ -71,7 +74,10 @@ def playables(request):
         rows = rows.filter(Q(printing__card__name__icontains=query) | Q(printing__card__number__iexact=query))
     rows = rows.order_by(*SORTS[sort])
 
-    page = Paginator(rows, PAGE_SIZE).get_page(params.get("page"))
+    if page_size is None:
+        rows = list(rows)
+        page_size = max(len(rows), 1)
+    page = Paginator(rows, page_size).get_page(params.get("page"))
 
     # Only offer sets that have something in the list.
     set_ids = base.values("printing__set_id").distinct()
@@ -80,53 +86,45 @@ def playables(request):
     querystring = params.copy()
     querystring.pop("page", None)
 
-    return render(
-        request,
-        "cards/playables.html",
-        {
-            "page": page,
-            "sets": sets,
-            "rarities": [(value, label) for value, label in Rarity.choices if value in LISTED_RARITIES],
-            "finishes": Finish.choices,
-            "colors": COLORS,
-            "selected_sets": selected_sets,
-            "selected_rarities": selected_rarities,
-            "finish": finish,
-            "color": color,
-            "query": query,
-            "sort": sort,
-            "min_price": min_price or "",
-            "threshold": threshold,
-            "querystring": querystring.urlencode(),
-            "last_sync": _last_sync(),
-        },
+    return {
+        "page": page,
+        "sets": sets,
+        "rarities": [(value, label) for value, label in Rarity.choices if value in LISTED_RARITIES],
+        "finishes": Finish.choices,
+        "colors": COLORS,
+        "selected_sets": selected_sets,
+        "selected_rarities": selected_rarities,
+        "finish": finish,
+        "color": color,
+        "query": query,
+        "sort": sort,
+        "min_price": min_price or "",
+        "threshold": threshold,
+        "querystring": querystring.urlencode(),
+    }
+
+
+def playables(request):
+    context = playables_context(request.GET)
+    return render(request, "cards/playables.html", {**context, "last_sync": last_sync()})
+
+
+def card_detail_context(card: Card) -> dict:
+    printings = list(
+        card.printings.select_related("set")
+        .prefetch_related("prices")
+        .order_by("set__published_on", "tcgplayer_product_id")
     )
+    standard = [p for p in printings if p.is_standard_art and p.rarity in LISTED_RARITIES]
+    return {
+        "card": card,
+        "standard": standard,
+        "variants": [p for p in printings if p not in standard],
+        "hero": (standard or printings or [None])[0],
+        "threshold": settings.PLAYABLE_MIN_PRICE,
+    }
 
 
 def card_detail(request, number):
-    card = get_object_or_404(
-        Card.objects.prefetch_related(
-            Prefetch(
-                "printings",
-                queryset=Printing.objects.select_related("set")
-                .prefetch_related("prices")
-                .order_by("set__published_on", "tcgplayer_product_id"),
-            )
-        ),
-        number=number,
-    )
-    printings = list(card.printings.all())
-    standard = [p for p in printings if p.is_standard_art and p.rarity in LISTED_RARITIES]
-    variants = [p for p in printings if p not in standard]
-    return render(
-        request,
-        "cards/card_detail.html",
-        {
-            "card": card,
-            "standard": standard,
-            "variants": variants,
-            "hero": (standard or printings or [None])[0],
-            "threshold": settings.PLAYABLE_MIN_PRICE,
-            "last_sync": _last_sync(),
-        },
-    )
+    context = card_detail_context(get_object_or_404(Card, number=number))
+    return render(request, "cards/card_detail.html", {**context, "last_sync": last_sync()})
