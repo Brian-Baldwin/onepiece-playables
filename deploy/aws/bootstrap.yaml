@@ -54,13 +54,31 @@ Resources:
         - Protocol: email
           Endpoint: !Ref AlertEmail
 
-  # Covers the whole AWS account, not just this project.
-  # No BudgetName: changing the email replaces the budget, and a fixed name
-  # would clash with the one being replaced.
-  Budget:
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlertTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: budgets.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  # Covers the whole AWS account, not just this project. It alerts through the
+  # topic because a budget can't change its own email address: CloudFormation
+  # tries to replace it and fails with AlreadyExists.
+  MonthlyBudget:
     Type: AWS::Budgets::Budget
+    DependsOn: AlertTopicPolicy
     Properties:
       Budget:
+        BudgetName: op-playables-monthly
         BudgetType: COST
         TimeUnit: MONTHLY
         BudgetLimit:
@@ -72,15 +90,15 @@ Resources:
             ComparisonOperator: GREATER_THAN
             Threshold: 100
           Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
+            - SubscriptionType: SNS
+              Address: !Ref AlertTopic
         - Notification:
             NotificationType: FORECASTED
             ComparisonOperator: GREATER_THAN
             Threshold: 100
           Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
+            - SubscriptionType: SNS
+              Address: !Ref AlertTopic
 
   PublishRole:
     Type: AWS::IAM::Role
