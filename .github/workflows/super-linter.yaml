@@ -41,6 +41,8 @@ jobs:
           # v4's cfn-lint predates the Lambda features in deploy/aws; the job
           # below runs a current one.
           VALIDATE_CLOUDFORMATION: false
+          # The HTML files are Django templates, which htmlhint can't parse.
+          VALIDATE_HTML: false
 
   cloudformation:
     runs-on: ubuntu-latest
