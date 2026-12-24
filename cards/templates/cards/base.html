@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}One Piece TCG Playables{% endblock %}</title>
-  <meta name="description" content="One Piece TCG commons, uncommons and rares that are worth more than bulk, updated daily from TCGplayer market prices.">
+  <title>{% block title %}TCG Playables{% endblock %}</title>
+  <meta name="description" content="One Piece and Pokémon {{ game.rarity_text|default:"commons, uncommons and rares" }} that are worth more than bulk, updated daily from TCGplayer market prices.">
   <link rel="stylesheet" href="{% static 'cards/site.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <header class="site-header">
     <div class="wrap">
-      <a class="brand" href="{% url 'cards:playables' %}">OP Playables</a>
-      <p class="tagline">Commons, uncommons &amp; rares worth more than bulk</p>
+      <a class="brand" href="{% url 'cards:playables' %}">TCG Playables</a>
+      <nav class="games" aria-label="Games">
+        {% for g in games %}<a class="game-tab" href="{% url g.url_name %}"{% if g.key == game.key %} aria-current="true"{% endif %}>{{ g.name }}</a>{% endfor %}
+      </nav>
+      <p class="tagline">{{ game.rarity_text|default:"commons, uncommons and rares"|capfirst }} worth more than bulk</p>
       {% if last_sync %}
         <p class="updated">Prices as of {{ last_sync.source_updated_at|date:"M j, Y" }}</p>
       {% endif %}
@@ -22,7 +25,7 @@
   </main>
   <footer class="site-footer wrap">
     Prices are TCGplayer market prices via <a href="https://tcgcsv.com">TCGCSV</a>, updated daily.
-    Not affiliated with Bandai or TCGplayer.
+    Not affiliated with {{ game.publisher|default:"Bandai, The Pokémon Company" }} or TCGplayer.
   </footer>
 </body>
 </html>

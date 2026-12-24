@@ -36,6 +36,7 @@ disable = [
   # pytest fixtures are injected by parameter name.
   "redefined-outer-name",
   # Size heuristics (locals/branches/returns/statements); not enforced by ruff either.
+  "too-many-instance-attributes",
   "too-many-locals",
   "too-many-branches",
   "too-many-statements",

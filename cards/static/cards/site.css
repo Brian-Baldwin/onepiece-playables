@@ -96,6 +96,27 @@ a {
   color: var(--accent);
 }
 
+.games {
+  display: flex;
+  gap: 4px;
+}
+
+.game-tab {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.game-tab:hover {
+  background: var(--row-hover);
+}
+
+.game-tab[aria-current] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
 .tagline {
   margin: 0;
   color: var(--muted);
@@ -340,6 +361,11 @@ table.cards {
   color: #9a7a10;
 }
 
+.rarity-hr {
+  border-color: #a06cc4;
+  color: #7d459f;
+}
+
 .rarity-uc {
   border-color: #6f8fb3;
   color: #3d6591;
@@ -348,6 +374,10 @@ table.cards {
 @media (prefers-color-scheme: dark) {
   .rarity-r {
     color: #e2c25a;
+  }
+
+  .rarity-hr {
+    color: #cfa6e8;
   }
 
   .rarity-uc {
@@ -385,6 +415,50 @@ table.cards {
 
 .pip-yellow {
   background: #e7c21e;
+}
+
+.pip-grass {
+  background: #4a9b3f;
+}
+
+.pip-fire {
+  background: #e2572b;
+}
+
+.pip-water {
+  background: #3a8fd6;
+}
+
+.pip-lightning {
+  background: #f0c419;
+}
+
+.pip-psychic {
+  background: #a14fa8;
+}
+
+.pip-fighting {
+  background: #b5622d;
+}
+
+.pip-darkness {
+  background: #2d4a55;
+}
+
+.pip-metal {
+  background: #8d9aa3;
+}
+
+.pip-fairy {
+  background: #e06a9e;
+}
+
+.pip-dragon {
+  background: #a8892c;
+}
+
+.pip-colorless {
+  background: #e4e1d8;
 }
 
 /* Tiles */

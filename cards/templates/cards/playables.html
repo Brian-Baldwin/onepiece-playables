@@ -1,6 +1,8 @@
 {% extends "cards/base.html" %}
 {% load humanize static %}
 
+{% block title %}{{ game.name }} TCG Playables{% endblock %}
+
 {% block body_class %}full-width{% endblock %}
 
 {% block content %}
@@ -35,14 +37,25 @@
   </label>
 
   <label class="field">
-    <span>Color</span>
+    <span>{{ game.color_label }}</span>
     <select name="color">
       <option value="">Any</option>
-      {% for c in colors %}
+      {% for c in game.colors %}
         <option value="{{ c }}"{% if c == color %} selected{% endif %}>{{ c }}</option>
       {% endfor %}
     </select>
   </label>
+
+  {% if game.has_patterns %}
+  <label class="field">
+    <span>Pattern holos</span>
+    <select name="pattern">
+      <option value="">Included</option>
+      <option value="none"{% if pattern == "none" %} selected{% endif %}>Hidden</option>
+      <option value="only"{% if pattern == "only" %} selected{% endif %}>Only these</option>
+    </select>
+  </label>
+  {% endif %}
 
   <label class="field">
     <span>Min price</span>
@@ -67,7 +80,7 @@
 
   <div class="actions">
     <button type="submit">Apply</button>
-    <a href="{% url 'cards:playables' %}">Reset</a>
+    <a href="{% url game.url_name %}">Reset</a>
   </div>
 </form>
 
@@ -77,15 +90,15 @@
 <ul class="tiles">
   {% for fp in page.object_list %}
     {% with p=fp.printing card=fp.printing.card %}
-    <li class="tile"{% if static_site %} data-set="{{ p.set.code }}" data-rarity="{{ p.rarity }}" data-finish="{{ fp.finish }}" data-colors="{{ card.colors }}" data-price="{{ fp.market_price }}" data-number="{{ card.number }}" data-name="{{ card.name }}" data-published="{{ p.set.published_on|date:'Y-m-d' }}"{% endif %}>
+    <li class="tile"{% if static_site %} data-set="{{ p.set.code }}" data-rarity="{{ p.rarity }}" data-finish="{{ fp.finish }}" data-colors="{{ card.colors }}"{% if p.is_pattern %} data-pattern{% endif %} data-price="{{ fp.market_price }}" data-number="{{ card.number }}" data-name="{{ card.name }}" data-published="{{ p.set.published_on|date:'Y-m-d' }}"{% endif %}>
       {% if p.image_url %}
-        <a class="tile-img" href="{% url 'cards:card_detail' card.number %}" tabindex="-1" aria-hidden="true">
+        <a class="tile-img" href="{% url 'cards:card_detail' card.slug %}" tabindex="-1" aria-hidden="true">
           <img src="{{ p.image_url_medium }}" srcset="{{ p.image_url_medium }} 1x, {{ p.image_url_large }} 2x" alt="" loading="lazy" width="240" height="336">
         </a>
       {% endif %}
       <div class="tile-body">
-        <h2 class="tile-name"><a class="card-name" href="{% url 'cards:card_detail' card.number %}">{{ card.name }}</a></h2>
-        <p class="tile-set">{{ p.set.code }}: {{ p.set.name }}</p>
+        <h2 class="tile-name"><a class="card-name" href="{% url 'cards:card_detail' card.slug %}">{{ card.name }}</a></h2>
+        <p class="tile-set">{{ p.set.label }}</p>
         <p class="tile-sub">{{ p.get_rarity_display }}, #{{ card.number }}</p>
         <div class="meta">
           {% for c in card.color_list %}<span class="pip pip-{{ c|lower }}" title="{{ c }}"></span>{% endfor %}

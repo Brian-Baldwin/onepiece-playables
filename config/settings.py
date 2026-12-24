@@ -5,6 +5,7 @@ settings module works in the dev container and in production.
 """
 
 import os
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -125,11 +126,13 @@ LOGGING = {
 
 # --- App settings -----------------------------------------------------------
 
-# A standard-art C/UC/R printing is listed when its market price is at least this.
+# A standard-art common, uncommon or rare is listed when its market price is at least this.
 PLAYABLE_MIN_PRICE = Decimal(os.environ.get("PLAYABLE_MIN_PRICE", "1.00"))
 
+# Pokémon sets released before this are ignored: nearly every older card is over $1.
+POKEMON_SINCE = date.fromisoformat(os.environ.get("POKEMON_SINCE", "2017-02-01"))
+
 TCGCSV_BASE_URL = os.environ.get("TCGCSV_BASE_URL", "https://tcgcsv.com")
-TCGCSV_CATEGORY_ID = int(os.environ.get("TCGCSV_CATEGORY_ID", "68"))
 TCGCSV_USER_AGENT = os.environ.get("TCGCSV_USER_AGENT", "onepiece-playables/0.1")
 # Pause between requests so the daily sync stays polite.
 TCGCSV_REQUEST_DELAY = float(os.environ.get("TCGCSV_REQUEST_DELAY", "0.2"))

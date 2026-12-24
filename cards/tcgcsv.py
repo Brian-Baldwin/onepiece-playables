@@ -22,12 +22,10 @@ class TCGCSVClient:
     def __init__(
         self,
         base_url: str | None = None,
-        category_id: int | None = None,
         delay: float | None = None,
         session: requests.Session | None = None,
     ):
         self.base_url = (base_url or settings.TCGCSV_BASE_URL).rstrip("/")
-        self.category_id = category_id or settings.TCGCSV_CATEGORY_ID
         self.delay = settings.TCGCSV_REQUEST_DELAY if delay is None else delay
         self.session = session or self._build_session()
         self._last_request = 0.0
@@ -70,11 +68,11 @@ class TCGCSVClient:
         text = self._get("last-updated.txt").text.strip()
         return datetime.fromisoformat(text)
 
-    def groups(self) -> list[dict]:
-        return self._results(f"tcgplayer/{self.category_id}/groups")
+    def groups(self, category_id: int) -> list[dict]:
+        return self._results(f"tcgplayer/{category_id}/groups")
 
-    def products(self, group_id: int) -> list[dict]:
-        return self._results(f"tcgplayer/{self.category_id}/{group_id}/products")
+    def products(self, category_id: int, group_id: int) -> list[dict]:
+        return self._results(f"tcgplayer/{category_id}/{group_id}/products")
 
-    def prices(self, group_id: int) -> list[dict]:
-        return self._results(f"tcgplayer/{self.category_id}/{group_id}/prices")
+    def prices(self, category_id: int, group_id: int) -> list[dict]:
+        return self._results(f"tcgplayer/{category_id}/{group_id}/prices")

@@ -5,8 +5,8 @@ from .models import Card, FinishPrice, Printing, Set, SyncRun
 
 @admin.register(Set)
 class SetAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "set_type", "published_on", "tcgplayer_group_id")
-    list_filter = ("set_type",)
+    list_display = ("code", "name", "game", "set_type", "published_on", "tcgplayer_group_id")
+    list_filter = ("game", "set_type")
     search_fields = ("code", "name")
 
 
@@ -21,9 +21,9 @@ class PrintingInline(admin.TabularInline):
 
 @admin.register(Card)
 class CardAdmin(admin.ModelAdmin):
-    list_display = ("number", "name", "card_type", "colors", "playable_override")
+    list_display = ("slug", "number", "name", "game", "card_type", "colors", "playable_override")
     list_editable = ("playable_override",)
-    list_filter = ("playable_override", "card_type")
+    list_filter = ("game", "playable_override", "card_type")
     search_fields = ("number", "name")
     readonly_fields = ("updated_at",)
     inlines = [PrintingInline]
@@ -53,7 +53,7 @@ class FinishPriceInline(admin.TabularInline):
 @admin.register(Printing)
 class PrintingAdmin(admin.ModelAdmin):
     list_display = ("product_name", "card", "set", "rarity", "variant", "unrecognized_tags")
-    list_filter = (HasUnrecognizedTags, "variant", "rarity", "set__set_type", "set")
+    list_filter = (HasUnrecognizedTags, "set__game", "variant", "rarity", "set__set_type", "set")
     search_fields = ("product_name", "card__number", "tcgplayer_product_id")
     list_select_related = ("card", "set")
     raw_id_fields = ("card",)
@@ -62,12 +62,21 @@ class PrintingAdmin(admin.ModelAdmin):
 
 @admin.register(SyncRun)
 class SyncRunAdmin(admin.ModelAdmin):
-    list_display = ("started_at", "finished_at", "status", "is_partial", "source_updated_at", "stats")
+    list_display = (
+        "started_at",
+        "finished_at",
+        "status",
+        "games",
+        "is_partial",
+        "source_updated_at",
+        "stats",
+    )
     list_filter = ("status", "is_partial")
     readonly_fields = (
         "started_at",
         "finished_at",
         "status",
+        "games",
         "is_partial",
         "source_updated_at",
         "stats",

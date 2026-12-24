@@ -4,15 +4,18 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from .classify import STANDARD_ART_VARIANTS, SetType, Variant
+from . import games
+from .classify import PATTERN_VARIANTS, STANDARD_ART_VARIANTS, SetType, Variant
 
-LISTED_RARITIES = ("C", "UC", "R")
+# Holo rares only exist in Pokémon.
+LISTED_RARITIES = ("C", "UC", "R", "HR")
 
 
 class Rarity(models.TextChoices):
     COMMON = "C", "Common"
     UNCOMMON = "UC", "Uncommon"
     RARE = "R", "Rare"
+    HOLO_RARE = "HR", "Holo Rare"
     SUPER_RARE = "SR", "Super Rare"
     SECRET_RARE = "SEC", "Secret Rare"
     LEADER = "L", "Leader"
@@ -25,14 +28,18 @@ class Rarity(models.TextChoices):
 class Finish(models.TextChoices):
     NORMAL = "normal", "Normal"
     FOIL = "foil", "Foil"
+    REVERSE = "reverse", "Reverse holo"
+    HOLOFOIL = "holofoil", "Holo"
 
     @classmethod
     def from_tcgplayer(cls, sub_type_name: str | None) -> "Finish | None":
         key = (sub_type_name or "").strip().lower()
+        key = {"reverse holofoil": "reverse"}.get(key, key)
         return cls(key) if key in cls.values else None
 
 
 class Set(models.Model):
+    game = models.CharField(max_length=16, choices=games.CHOICES, default=games.ONE_PIECE.key)
     tcgplayer_group_id = models.PositiveIntegerField(unique=True)
     code = models.CharField(max_length=32, help_text="TCGplayer abbreviation, e.g. OP09 or ST-15")
     name = models.CharField(max_length=255)
@@ -47,14 +54,31 @@ class Set(models.Model):
     def __str__(self) -> str:
         return self.code
 
+    @property
+    def short_label(self) -> str:
+        """The code, or the name for sets TCGplayer has no code for."""
+        return self.name if self.code == str(self.tcgplayer_group_id) else self.code
+
+    @property
+    def label(self) -> str:
+        return self.name if self.short_label == self.name else f"{self.code}: {self.name}"
+
 
 class Card(models.Model):
     """The game piece, independent of art or printing."""
 
-    number = models.CharField(max_length=16, unique=True, help_text="e.g. OP05-067")
+    game = models.CharField(max_length=16, choices=games.CHOICES, default=games.ONE_PIECE.key)
+    slug = models.CharField(
+        max_length=128,
+        unique=True,
+        help_text="Identifies the card, also in its page's address: OP05-067 or snorlax-131-185",
+    )
+    number = models.CharField(max_length=16, help_text="e.g. OP05-067 or 131/185")
     name = models.CharField(max_length=255)
     card_type = models.CharField(max_length=32, blank=True)
-    colors = models.CharField(max_length=128, blank=True, help_text="Slash-separated, e.g. Red/Green")
+    colors = models.CharField(
+        max_length=128, blank=True, help_text="Slash-separated colors or energy types, e.g. Red/Green"
+    )
     cost = models.PositiveSmallIntegerField(null=True, blank=True)
     playable_override = models.BooleanField(
         null=True,
@@ -106,6 +130,10 @@ class Printing(models.Model):
         return self.variant in STANDARD_ART_VARIANTS
 
     @property
+    def is_pattern(self) -> bool:
+        return self.variant in PATTERN_VARIANTS
+
+    @property
     def image_url_medium(self) -> str:
         return self.image_url.replace("_200w.", "_400w.") if self.image_url else ""
 
@@ -116,7 +144,7 @@ class Printing(models.Model):
 
 class FinishPriceQuerySet(models.QuerySet):
     def playables(self, min_price: Decimal | None = None) -> "FinishPriceQuerySet":
-        """Standard-art C/UC/R printings that are worth more than bulk.
+        """Standard-art C/UC/R/HR printings that are worth more than bulk.
 
         A card's ``playable_override`` wins over the default threshold
         (``PLAYABLE_MIN_PRICE``). ``min_price`` is a minimum the visitor
@@ -186,6 +214,9 @@ class SyncRun(models.Model):
     )
     is_partial = models.BooleanField(
         default=False, help_text="Only some sets were synced (--set); never used to skip a full sync."
+    )
+    games = models.CharField(
+        max_length=64, blank=True, default=games.ONE_PIECE.key, help_text="Comma-separated games it covered"
     )
     stats = models.JSONField(default=dict, blank=True)
     message = models.TextField(blank=True)

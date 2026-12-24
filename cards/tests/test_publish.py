@@ -8,6 +8,7 @@ from botocore.exceptions import ClientError
 from django.core.management import CommandError, call_command
 
 from cards import publish as publish_module
+from cards.models import SyncRun
 from cards.publish import DB_KEY, DatabaseChangedError, PublishError, publish
 from cards.sync import run_sync
 
@@ -105,6 +106,7 @@ def test_first_run_publishes_everything(aws):
     assert DB_KEY in aws.buckets[DATA]
     assert set(aws.buckets[SITE]) == {
         "index.html",
+        "pokemon/index.html",
         "404.html",
         "card/OP05-105/index.html",
         "static/cards/site.css",
@@ -195,3 +197,11 @@ def test_pull_without_a_live_database_keeps_the_local_one(commands):
     with pytest.raises(CommandError, match="Deploy first"):
         call_command("pull_db")
     assert commands.path.read_bytes() == b"mine"
+
+
+@pytest.mark.usefixtures("aws")
+def test_republish_syncs_when_a_game_was_added():
+    run()
+    SyncRun.objects.update(games="onepiece")  # as recorded before Pokémon was added
+    assert run(sync=False)["sync"] == "success"
+    assert run(sync=False)["sync"] == "off"
