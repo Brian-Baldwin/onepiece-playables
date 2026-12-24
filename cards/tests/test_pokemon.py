@@ -227,3 +227,12 @@ def test_threshold_applies(settings):
     run_sync(make_pokemon_client())
     ids = FinishPrice.objects.playables().filter(printing__set__game="pokemon")
     assert [fp.printing.tcgplayer_product_id for fp in ids] == [501]
+
+
+@pytest.mark.usefixtures("synced")
+def test_card_page_shows_printings_without_a_price(client):
+    FinishPrice.objects.filter(printing__tcgplayer_product_id=510).delete()
+    page = client.get(reverse("cards:card_detail", args=["slowpoke-057-191"])).content.decode()
+    assert page.count("No data") == 1
+    assert "<td>—</td>" in page
+    assert "$12.00" in page

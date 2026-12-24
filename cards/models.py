@@ -34,8 +34,7 @@ class Finish(models.TextChoices):
     @classmethod
     def from_tcgplayer(cls, sub_type_name: str | None) -> "Finish | None":
         key = (sub_type_name or "").strip().lower()
-        if key == "reverse holofoil":
-            return cls.REVERSE
+        key = {"reverse holofoil": "reverse"}.get(key, key)
         return cls(key) if key in cls.values else None
 
 

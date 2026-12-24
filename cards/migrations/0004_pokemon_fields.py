@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+FINISHES = [('normal', 'Normal'), ('foil', 'Foil'), ('reverse', 'Reverse holo'), ('holofoil', 'Holo')]
+
 
 class Migration(migrations.Migration):
 
@@ -40,16 +42,8 @@ class Migration(migrations.Migration):
             name='slug',
             field=models.CharField(help_text="Identifies the card, also in its page's address: OP05-067 or snorlax-131-185", max_length=128, unique=True),
         ),
-        migrations.AlterField(
-            model_name='finishprice',
-            name='finish',
-            field=models.CharField(choices=[('normal', 'Normal'), ('foil', 'Foil'), ('reverse', 'Reverse holo'), ('holofoil', 'Holo')], max_length=8),
-        ),
-        migrations.AlterField(
-            model_name='pricehistory',
-            name='finish',
-            field=models.CharField(choices=[('normal', 'Normal'), ('foil', 'Foil'), ('reverse', 'Reverse holo'), ('holofoil', 'Holo')], max_length=8),
-        ),
+        migrations.AlterField('finishprice', 'finish', models.CharField(choices=FINISHES, max_length=8)),
+        migrations.AlterField('pricehistory', 'finish', models.CharField(choices=FINISHES, max_length=8)),
         migrations.AlterField(
             model_name='printing',
             name='rarity',

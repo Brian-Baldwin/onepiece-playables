@@ -101,18 +101,18 @@ a {
   gap: 4px;
 }
 
-.games a {
+.game-tab {
   padding: 4px 10px;
   border-radius: 6px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.games a:hover {
+.game-tab:hover {
   background: var(--row-hover);
 }
 
-.games a[aria-current] {
+.game-tab[aria-current] {
   background: var(--accent);
   color: var(--accent-text);
 }
