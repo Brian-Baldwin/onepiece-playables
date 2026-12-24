@@ -9,6 +9,7 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 
+from . import games
 from .models import Card
 from .views import card_detail_context, last_sync, playables_context
 
@@ -41,14 +42,14 @@ def _url_path(url: str) -> str:
 
 
 def export_site(output: Path) -> dict[str, int]:
-    """Write the list page, a page per listed card, a 404 page and the assets.
+    """Write a list page per game, a page per listed card, a 404 page and the assets.
 
     Card pages leave out the sync date, so a page only changes when its card
     does and a deploy only has to upload the difference.
     """
     # page_size=None puts every row on the page; playables.js does the paging.
-    context = playables_context({}, page_size=None)
-    rows = context["page"].object_list
+    contexts = [playables_context(game, {}, page_size=None) for game in games.GAMES]
+    rows = [row for context in contexts for row in context["page"].object_list]
     if not rows:
         raise ExportError("Nothing to list; run sync_prices first. The existing export was left alone.")
 
@@ -56,13 +57,11 @@ def export_site(output: Path) -> dict[str, int]:
     for asset in ASSETS:
         writer.write(_url_path(static(asset)), Path(finders.find(asset)).read_bytes())
 
-    numbers = sorted({row.printing.card.number for row in rows})
+    slugs = sorted({row.printing.card.slug for row in rows})
     card_pages = set()
-    for number in numbers:
-        relative = _url_path(reverse("cards:card_detail", args=[number]))
-        html = render_to_string(
-            "cards/card_detail.html", card_detail_context(Card.objects.get(number=number))
-        )
+    for slug in slugs:
+        relative = _url_path(reverse("cards:card_detail", args=[slug]))
+        html = render_to_string("cards/card_detail.html", card_detail_context(Card.objects.get(slug=slug)))
         writer.write(relative, html.encode())
         card_pages.add(output / relative)
 
@@ -72,9 +71,10 @@ def export_site(output: Path) -> dict[str, int]:
             page.parent.rmdir()
             writer.stats["removed"] += 1
 
-    writer.write("404.html", render_to_string("cards/404.html").encode())
-    html = render_to_string(
-        "cards/playables.html", {**context, "static_site": True, "last_sync": last_sync()}
-    )
-    writer.write("index.html", html.encode())
-    return {"rows": len(rows), "cards": len(numbers), **writer.stats}
+    writer.write("404.html", render_to_string("cards/404.html", {"games": games.GAMES}).encode())
+    for context in contexts:
+        html = render_to_string(
+            "cards/playables.html", {**context, "static_site": True, "last_sync": last_sync()}
+        )
+        writer.write(_url_path(reverse(context["game"].url_name)), html.encode())
+    return {"rows": len(rows), "cards": len(slugs), **writer.stats}

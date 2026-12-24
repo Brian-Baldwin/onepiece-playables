@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Sync One Piece sets, printings and prices from TCGCSV."
+    help = "Sync One Piece and Pokémon sets, printings and prices from TCGCSV."
 
     def add_arguments(self, parser):
         parser.add_argument(

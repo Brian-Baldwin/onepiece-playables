@@ -16,7 +16,7 @@ from django.db import connections
 
 from .export import export_site
 from .models import SyncRun
-from .sync import run_sync
+from .sync import has_new_game, run_sync
 
 log = logging.getLogger(__name__)
 
@@ -128,6 +128,8 @@ def upload_site(s3, bucket: str, root: Path) -> dict[str, int]:
 def publish(*, data_bucket: str, site_bucket: str, distribution_id: str, sync: bool = True) -> dict:
     """Update prices (unless ``sync`` is off) and bring the live site up to date.
 
+    A game that was just added is synced either way, so its page never goes live empty.
+
     When the sync fails, the database keeps what did sync, the live site is
     left alone and the error is raised. The next run tries again.
     """
@@ -139,7 +141,7 @@ def publish(*, data_bucket: str, site_bucket: str, distribution_id: str, sync: b
     call_command("migrate", interactive=False, verbosity=0)
 
     result: dict = {"sync": "off"}
-    if sync or etag is None:
+    if sync or etag is None or has_new_game():
         run = run_sync()
         result["sync"] = run.status
         # Upload first: if another writer got in between, nothing goes live.

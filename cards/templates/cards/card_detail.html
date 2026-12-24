@@ -1,9 +1,9 @@
 {% extends "cards/base.html" %}
 
-{% block title %}{{ card.name }} ({{ card.number }}) · OP Playables{% endblock %}
+{% block title %}{{ card.name }} ({{ card.number }}) · TCG Playables{% endblock %}
 
 {% block content %}
-<p class="back"><a href="{% url 'cards:playables' %}">&larr; All playables</a></p>
+<p class="back"><a href="{% url game.url_name %}">&larr; All {{ game.name }} playables</a></p>
 
 <article class="card-detail">
   {% if hero and hero.image_url %}
@@ -21,7 +21,7 @@
     {% if card.playable_override is False %}<p class="note">Never listed (manual override).</p>{% endif %}
 
     <h2>Standard printings</h2>
-    {% include "cards/_printing_table.html" with printings=standard empty="No standard-art common, uncommon or rare printings." %}
+    {% include "cards/_printing_table.html" with printings=standard empty="No standard-art printings of a listed rarity." %}
 
     {% if variants %}
       <h2>Other printings</h2>

@@ -1,8 +1,8 @@
 {% extends "cards/base.html" %}
 
-{% block title %}Page not found · OP Playables{% endblock %}
+{% block title %}Page not found · TCG Playables{% endblock %}
 
 {% block content %}
 <h1>Page not found</h1>
-<p>This card may have dropped below the listing price. <a href="{% url 'cards:playables' %}">See all playables</a>.</p>
+<p>This card may have dropped below the listing price. See all playables for {% for g in games %}<a href="{% url g.url_name %}">{{ g.name }}</a>{% if not forloop.last %} or {% endif %}{% endfor %}.</p>
 {% endblock %}

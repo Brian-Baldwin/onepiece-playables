@@ -100,7 +100,7 @@ Resources:
               }
             };
           }
-          if (/^\/card\/[^\/]+$/.test(request.uri)) {
+          if (/^\/(card\/[^\/]+|pokemon)$/.test(request.uri)) {
             return {
               statusCode: 301,
               statusDescription: 'Moved Permanently',

@@ -6,6 +6,7 @@
   const PAGE_SIZE = 100
   const form = document.getElementById('filters')
   const list = document.querySelector('.tiles')
+  if (!list) return // nothing listed yet
   const count = document.querySelector('.count')
   const threshold = Number(form.dataset.threshold)
 
@@ -15,6 +16,7 @@
     rarity: el.dataset.rarity,
     finish: el.dataset.finish,
     colors: el.dataset.colors.split('/'),
+    pattern: 'pattern' in el.dataset,
     price: Number(el.dataset.price),
     number: el.dataset.number,
     name: el.dataset.name,
@@ -52,8 +54,8 @@
   }
 
   function fillForm (params) {
-    for (const name of ['set', 'finish', 'color', 'min', 'q']) {
-      form.elements[name].value = params.get(name) ?? ''
+    for (const name of ['set', 'finish', 'color', 'pattern', 'min', 'q']) {
+      if (form.elements[name]) form.elements[name].value = params.get(name) ?? ''
     }
     form.elements.sort.value = Object.hasOwn(SORTS, params.get('sort')) ? params.get('sort') : 'price'
     const rarities = params.getAll('rarity')
@@ -66,6 +68,7 @@
     const rarities = params.getAll('rarity').filter(Boolean)
     const finish = params.get('finish')
     const color = params.get('color')
+    const pattern = params.get('pattern')
     const rawQuery = (params.get('q') ?? '').trim()
     const query = rawQuery.toLowerCase()
     const requested = Number(params.get('min'))
@@ -78,6 +81,8 @@
         (!rarities.length || rarities.includes(t.rarity)) &&
         (!finish || t.finish === finish) &&
         (!color || t.colors.includes(color)) &&
+        (pattern !== 'none' || !t.pattern) &&
+        (pattern !== 'only' || t.pattern) &&
         (min === null || t.price >= min) &&
         (!query || t.search.includes(query) || t.number.toLowerCase() === query)
     )

@@ -7,9 +7,10 @@ from django.db.models import Q
 from django.http import QueryDict
 from django.shortcuts import get_object_or_404, render
 
+from . import games
+from .classify import PATTERN_VARIANTS
+from .games import Game
 from .models import LISTED_RARITIES, Card, Finish, FinishPrice, Rarity, Set, SyncRun
-
-COLORS = ["Red", "Green", "Blue", "Purple", "Black", "Yellow"]
 
 SORTS = {
     "price": ("-market_price", "printing__card__number"),
@@ -45,31 +46,36 @@ def parse_min_price(raw: str | None, threshold: Decimal) -> Decimal | None:
     return min(value, MAX_PRICE).quantize(Decimal("0.01"))
 
 
-def playables_context(params: QueryDict | dict, page_size: int | None = PAGE_SIZE) -> dict:
+def playables_context(game: Game, params: QueryDict | dict, page_size: int | None = PAGE_SIZE) -> dict:
     """Everything the list page needs except the sync date. No page size means one big page."""
     threshold = settings.PLAYABLE_MIN_PRICE
     params = params if isinstance(params, QueryDict) else QueryDict(urlencode(params, doseq=True))
 
     selected_sets = [s for s in params.getlist("set") if s]
-    selected_rarities = [r for r in params.getlist("rarity") if r in LISTED_RARITIES]
+    selected_rarities = [r for r in params.getlist("rarity") if r in game.rarities]
     finish = params.get("finish", "")
     color = params.get("color", "")
+    pattern = params.get("pattern", "") if game.has_patterns else ""
     query = params.get("q", "").strip()
     sort = params.get("sort", "price")
     if sort not in SORTS:
         sort = "price"
     min_price = parse_min_price(params.get("min"), threshold)
 
-    base = FinishPrice.objects.playables(min_price)
+    base = FinishPrice.objects.playables(min_price).filter(printing__set__game=game.key)
     rows = base.select_related("printing__card", "printing__set")
     if selected_sets:
         rows = rows.filter(printing__set__code__in=selected_sets)
     if selected_rarities:
         rows = rows.filter(printing__rarity__in=selected_rarities)
-    if finish in Finish.values:
+    if finish in game.finishes:
         rows = rows.filter(finish=finish)
-    if color in COLORS:
+    if color in game.colors:
         rows = rows.filter(printing__card__colors__icontains=color)
+    if pattern == "none":
+        rows = rows.exclude(printing__variant__in=PATTERN_VARIANTS)
+    elif pattern == "only":
+        rows = rows.filter(printing__variant__in=PATTERN_VARIANTS)
     if query:
         rows = rows.filter(Q(printing__card__name__icontains=query) | Q(printing__card__number__iexact=query))
     rows = rows.order_by(*SORTS[sort])
@@ -87,11 +93,13 @@ def playables_context(params: QueryDict | dict, page_size: int | None = PAGE_SIZ
     querystring.pop("page", None)
 
     return {
+        "game": game,
+        "games": games.GAMES,
         "page": page,
         "sets": sets,
-        "rarities": [(value, label) for value, label in Rarity.choices if value in LISTED_RARITIES],
-        "finishes": Finish.choices,
-        "colors": COLORS,
+        "rarities": [(value, label) for value, label in Rarity.choices if value in game.rarities],
+        "finishes": [(value, label) for value, label in Finish.choices if value in game.finishes],
+        "pattern": pattern,
         "selected_sets": selected_sets,
         "selected_rarities": selected_rarities,
         "finish": finish,
@@ -104,8 +112,8 @@ def playables_context(params: QueryDict | dict, page_size: int | None = PAGE_SIZ
     }
 
 
-def playables(request):
-    context = playables_context(request.GET)
+def playables(request, game_key):
+    context = playables_context(games.BY_KEY[game_key], request.GET)
     return render(request, "cards/playables.html", {**context, "last_sync": last_sync()})
 
 
@@ -117,6 +125,8 @@ def card_detail_context(card: Card) -> dict:
     )
     standard = [p for p in printings if p.is_standard_art and p.rarity in LISTED_RARITIES]
     return {
+        "game": games.BY_KEY[card.game],
+        "games": games.GAMES,
         "card": card,
         "standard": standard,
         "variants": [p for p in printings if p not in standard],
@@ -125,6 +135,6 @@ def card_detail_context(card: Card) -> dict:
     }
 
 
-def card_detail(request, number):
-    context = card_detail_context(get_object_or_404(Card, number=number))
+def card_detail(request, slug):
+    context = card_detail_context(get_object_or_404(Card, slug=slug))
     return render(request, "cards/card_detail.html", {**context, "last_sync": last_sync()})

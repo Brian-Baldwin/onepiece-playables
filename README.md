@@ -1,13 +1,14 @@
-# One Piece TCG Playables
+# TCG Playables
 
-A site listing One Piece TCG commons, uncommons and rares that are worth more
-than bulk ($1 by default). Prices come from TCGplayer market prices via
+A site listing One Piece and Pokémon commons, uncommons and rares that are worth
+more than bulk ($1 by default). One Piece is at `/`, Pokémon at `/pokemon/`. Prices come from TCGplayer market prices via
 [TCGCSV](https://tcgcsv.com) and refresh daily. New sets are picked up
 automatically.
 
 ## What gets listed
 
-A row is one printing in one finish (normal or foil). It is listed when:
+A row is one printing in one finish (normal, foil, reverse holo...). A One Piece
+printing is listed when:
 
 - the rarity is C, UC or R,
 - the printing has the card's standard art (`base`, `reprint`, or a base-art
@@ -24,6 +25,21 @@ Art)`), and SP printings keep their original rarity, so
 recognize are kept as part of the name and flagged for review in the admin
 (Printings → "needs review").
 
+### Pokémon
+
+The same idea, with these differences ([cards/pokemon.py](cards/pokemon.py)):
+
+- Regular holo rares are listed too.
+- Only sets released since `POKEMON_SINCE` are synced; nearly every older card is
+  over $1. Sets TCGplayer has no release date for are left out.
+- Holo patterns on the normal art (Master Ball, Poké Ball, cosmos...) are listed.
+  The "Pattern holos" filter hides them.
+- Prize Pack and Trick or Trade cards are listed, on the original card's page.
+  Promo sets, World Championship decks, Battle Academy and TCG Classic are not.
+- Price history is only kept while a card is on the list, to keep the database small.
+
+What differs between the games is in [cards/games.py](cards/games.py).
+
 ## Development
 
 Open the folder in VS Code and choose **Reopen in Container**. The dev
@@ -32,7 +48,7 @@ container runs Python 3.12 and Postgres 16 and installs dependencies.
 ```sh
 python manage.py migrate
 python manage.py createsuperuser
-python manage.py sync_prices          # full sync, ~1 minute
+python manage.py sync_prices          # full sync, ~2 minutes
 python manage.py runserver 0.0.0.0:8000
 pytest
 ruff check . && ruff format --check .
@@ -159,6 +175,7 @@ Updating: `git pull && docker compose up -d --build` (migrations run on start).
 | `DATABASE_URL` | SQLite | |
 | `DJANGO_ALLOWED_HOSTS` | | Comma-separated |
 | `PLAYABLE_MIN_PRICE` | `1.00` | List threshold in USD |
+| `POKEMON_SINCE` | `2017-02-01` | Oldest Pokémon release date to sync |
 | `HEALTHCHECK_URL` | | Pinged after each sync, `/fail` on failure |
 | `TCGCSV_USER_AGENT` | `onepiece-playables/0.1` | |
 | `DJANGO_HSTS_SECONDS` | `86400` | |

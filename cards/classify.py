@@ -1,4 +1,4 @@
-"""Turn TCGplayer product data into normalized card attributes.
+"""Turn TCGplayer's One Piece product data into normalized card attributes.
 
 TCGplayer encodes variant information in the product *name* as parenthesized
 tags, e.g. ``"Shanks (004) (Alternate Art)"`` or ``"Zoro-Juurou (SP)"``. The
@@ -37,6 +37,12 @@ class Variant:
     PROMO = "promo"
     MISPRINT = "misprint"
     OVERSIZED = "oversized"
+    # Pokémon holo patterns on a card's normal art
+    MASTER_BALL = "master_ball"
+    POKE_BALL = "poke_ball"
+    PATTERN = "pattern"
+    COSMOS = "cosmos"
+    CRACKED_ICE = "cracked_ice"
 
     CHOICES = [
         (BASE, "Base"),
@@ -54,12 +60,22 @@ class Variant:
         (PROMO, "Promo"),
         (MISPRINT, "Misprint"),
         (OVERSIZED, "Oversized"),
+        (MASTER_BALL, "Master Ball pattern"),
+        (POKE_BALL, "Poké Ball pattern"),
+        (PATTERN, "Other pattern"),
+        (COSMOS, "Cosmos holo"),
+        (CRACKED_ICE, "Cracked ice holo"),
     ]
 
 
+# Special holo patterns, only used for Pokémon.
+PATTERN_VARIANTS = frozenset(
+    {Variant.MASTER_BALL, Variant.POKE_BALL, Variant.PATTERN, Variant.COSMOS, Variant.CRACKED_ICE}
+)
+
 # Printings that carry the card's original art. Only these are eligible for
 # the main playables list; everything else is shown as a related printing.
-STANDARD_ART_VARIANTS = frozenset({Variant.BASE, Variant.REPRINT, Variant.FOIL_TREATMENT})
+STANDARD_ART_VARIANTS = frozenset({Variant.BASE, Variant.REPRINT, Variant.FOIL_TREATMENT}) | PATTERN_VARIANTS
 
 # When a product has several tags, the most specific one wins.
 _PRECEDENCE = [

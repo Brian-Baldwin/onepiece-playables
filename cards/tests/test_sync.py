@@ -35,13 +35,13 @@ class FakeClient:
     def last_updated(self):
         return self.updated
 
-    def groups(self):
-        return self._groups
+    def groups(self, category_id):
+        return self._groups.get(category_id, [])
 
-    def products(self, gid):
+    def products(self, _category_id, gid):
         return self._products.get(gid, [])
 
-    def prices(self, gid):
+    def prices(self, _category_id, gid):
         if gid == 99:
             raise RuntimeError("boom")
         return self._prices.get(gid, [])
@@ -71,7 +71,12 @@ def make_client(**overrides):
         2: [price(20, 1.0, "Foil"), price(20, 0.5, "Normal"), price(21, None)],
         3: [price(30, 15, "Foil")],
     }
-    return FakeClient(overrides.get("groups", groups), products, prices, overrides.get("updated", UPDATED))
+    return FakeClient(
+        {68: overrides.get("groups", groups), 3: overrides.get("pokemon", [])},
+        products,
+        prices,
+        overrides.get("updated", UPDATED),
+    )
 
 
 def test_full_sync():
