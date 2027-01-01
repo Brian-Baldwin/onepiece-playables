@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -162,6 +162,58 @@ def test_history_covers_only_listed_pokemon():
     )
     assert set(ids) == ALL
     assert FinishPrice.objects.filter(printing__set__game="pokemon").count() == 6
+
+
+@pytest.mark.usefixtures("synced")
+def test_history_respects_manual_overrides():
+    Card.objects.filter(name="Slowpoke").update(playable_override=False)
+    Card.objects.filter(name="Gengar").update(playable_override=True)
+    feed = make_pokemon_client()
+    feed.updated += timedelta(days=1)
+    feed._prices[50][-1] = price(503, 0.20, "Holofoil")  # pylint: disable=protected-access
+    assert run_sync(feed).status == SyncRun.Status.SUCCESS
+    history = PriceHistory.objects.filter(printing__set__game="pokemon")
+    today = history.filter(date=feed.updated.date())
+    assert list(today.values_list("printing__tcgplayer_product_id", "market_price")) == [
+        (503, Decimal("0.20"))
+    ]
+    assert history.filter(date__lt=feed.updated.date()).count() == len(ALL)
+
+
+@pytest.mark.usefixtures("synced")
+def test_corrected_pokemon_name_preserves_url_override_and_reprints():
+    original = Card.objects.get(slug="gengar-066-191")
+    original.playable_override = False
+    original.save()
+    feed = make_pokemon_client()
+    feed._groups[3].reverse()  # pylint: disable=protected-access
+    products = feed._products  # pylint: disable=protected-access
+    products[50][3]["name"] = "Corrected Name"
+    products[50].append(card(5040, "Different Card", "066/191", "Rare"))
+    products[51].append(card(511, "Corrected Name - 066/191", "066/191", "Holo Rare"))
+    for _ in range(2):
+        assert run_sync(feed, force=True).status == SyncRun.Status.SUCCESS
+        original.refresh_from_db()
+        assert original.slug == "gengar-066-191"
+        assert original.name == "Corrected Name"
+        assert original.playable_override is False
+        assert set(original.printings.values_list("tcgplayer_product_id", flat=True)) == {503, 511}
+        assert Card.objects.filter(number="066/191").count() == 2
+        assert not FinishPrice.objects.playables().filter(printing__card=original).exists()
+
+
+@pytest.mark.usefixtures("synced")
+def test_cutoff_applies_to_previously_synced_sets(settings, client, tmp_path):
+    settings.POKEMON_SINCE = date(2024, 11, 8)
+    assert run_sync(make_pokemon_client(), force=True).status == SyncRun.Status.SUCCESS
+    page = client.get(reverse("cards:pokemon"))
+    assert listed(page) == ALL - {(510, "normal")}
+    assert [group.code for group in page.context["sets"]] == ["SSP"]
+    assert listed(client.get(reverse("cards:playables"))) == {(10, "foil"), (20, "foil")}
+    assert PriceHistory.objects.filter(printing__tcgplayer_product_id=510).exists()
+    call_command("export_site", output=tmp_path, verbosity=0)
+    for path in ("pokemon/index.html", "card/slowpoke-057-191/index.html"):
+        assert "Prize Pack Series Cards" not in (tmp_path / path).read_text(encoding="utf-8")
 
 
 @pytest.mark.usefixtures("synced")

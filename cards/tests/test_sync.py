@@ -1,5 +1,5 @@
 # pylint: disable=protected-access  # tests set up the fake client's price data
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -71,8 +71,10 @@ def make_client(**overrides):
         2: [price(20, 1.0, "Foil"), price(20, 0.5, "Normal"), price(21, None)],
         3: [price(30, 15, "Foil")],
     }
+    # A real group list with no eligible Pokémon sets differs from a missing feed.
+    vintage = [{"groupId": 52, "name": "Base Set", "publishedOn": "1999-01-09T00:00:00"}]
     return FakeClient(
-        {68: overrides.get("groups", groups), 3: overrides.get("pokemon", [])},
+        {68: overrides.get("groups", groups), 3: overrides.get("pokemon", vintage)},
         products,
         prices,
         overrides.get("updated", UPDATED),
@@ -195,8 +197,55 @@ def test_empty_price_feed_keeps_existing_prices():
     assert before == 3
     client = make_client()
     client._prices[1] = []
-    run_sync(client, force=True)
+    assert run_sync(client, force=True).status == SyncRun.Status.FAILED
     assert FinishPrice.objects.filter(printing__set__code="OP05").count() == before
+    assert run_sync(make_client()).status == SyncRun.Status.SUCCESS
+
+
+def test_removed_product_loses_current_prices_but_can_return():
+    run_sync(make_client())
+    client = make_client(updated=UPDATED + timedelta(days=1))
+    client._products[1].pop(0)
+    client._prices[1].pop(0)
+    run = run_sync(client)
+    assert run.status == SyncRun.Status.SUCCESS
+    assert run.stats["stale_prices_removed"] == 1
+    printing = Printing.objects.get(tcgplayer_product_id=10)
+    assert not printing.prices.exists()
+    assert printing.history.count() == 1
+    assert run_sync(make_client(updated=UPDATED + timedelta(days=2))).status == SyncRun.Status.SUCCESS
+    assert printing.prices.exists()
+    assert printing.history.count() == 2
+
+
+@pytest.mark.parametrize("missing", ["groups", "products", "one_product"])
+def test_incomplete_feed_is_retried_without_changing_existing_prices(missing):
+    run_sync(make_client())
+    client = make_client(updated=UPDATED + timedelta(days=1))
+    client._groups[68][0]["name"] = "Premature update"
+    if missing == "groups":
+        client._groups[68] = []
+    elif missing == "products":
+        client._products[1] = []
+    else:
+        client._products[1].pop(0)
+    assert run_sync(client).status == SyncRun.Status.FAILED
+    assert Set.objects.get(code="OP05").name == "OP05"
+    assert FinishPrice.objects.get(printing__tcgplayer_product_id=10).market_price == Decimal("2.50")
+    assert run_sync(make_client(updated=client.updated)).status == SyncRun.Status.SUCCESS
+
+
+@pytest.mark.parametrize("options", [{}, {"force": True}, {"only_sets": ["OP05"]}])
+def test_older_feed_cannot_replace_successful_snapshot(options):
+    run_sync(make_client())
+    client = make_client(updated=UPDATED - timedelta(days=1))
+    client._prices[1][0] = price(10, 50, "Foil")
+    for _ in range(2):
+        run = run_sync(client, **options)
+        assert run.status == SyncRun.Status.FAILED
+        assert "predates" in run.message
+    assert FinishPrice.objects.get(printing__tcgplayer_product_id=10).market_price == Decimal("2.50")
+    assert not PriceHistory.objects.filter(date=client.updated.date()).exists()
 
 
 def test_malformed_group_does_not_stop_the_others():

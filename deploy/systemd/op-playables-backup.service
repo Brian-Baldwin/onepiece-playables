@@ -5,4 +5,4 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/onepiece-playables/deploy/backup.sh
+ExecStart=/bin/bash /opt/onepiece-playables/deploy/backup.sh

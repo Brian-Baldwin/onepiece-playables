@@ -60,12 +60,19 @@ jobs:
             --no-fail-on-empty-changeset
       - name: Rebuild the site
         run: |
-          aws lambda invoke \
-            --function-name op-playables-publish \
-            --cli-binary-format raw-in-base64-out \
-            --cli-read-timeout 660 \
-            --payload '{"mode": "republish"}' \
-            --query FunctionError --output text \
-            result.json > error.txt
-          cat result.json
-          grep -qx None error.txt
+          # Wait through one lock lifetime if the scheduled sync is running.
+          deadline=$((SECONDS + 690))
+          while true; do
+            aws lambda invoke \
+              --function-name op-playables-publish \
+              --cli-binary-format raw-in-base64-out \
+              --cli-read-timeout 660 \
+              --payload '{"mode": "republish"}' \
+              --query FunctionError --output text \
+              result.json > error.txt
+            cat result.json
+            if grep -qx None error.txt; then break; fi
+            jq -e '.errorType == "PublishBusyError"' result.json > /dev/null || exit 1
+            if (( SECONDS >= deadline )); then exit 1; fi
+            sleep 15
+          done
