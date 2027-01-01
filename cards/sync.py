@@ -9,14 +9,14 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import games
-from .games import Game
-from .models import LISTED_RARITIES, Card, Finish, FinishPrice, PriceHistory, Printing, Set, SyncRun
-from .tcgcsv import TCGCSVClient
+from . import games, pokemon
+from .classify import SetType
+from .games import Game, ParsedCard
+from .models import Card, Finish, FinishPrice, PriceHistory, Printing, Set, SyncRun
+from .tcgcsv import TCGCSVClient, TCGCSVError
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +61,31 @@ def upsert_set(game: Game, group: dict) -> Set:
     return set_obj
 
 
+def _keep_pokemon_slugs(parsed: list[tuple[dict, ParsedCard]], existing: dict[int, tuple[str, str]]) -> None:
+    """Recognize corrected names by product ID and number, keeping the original card URL."""
+    aliases: dict[str, set[str]] = {}
+    new_items = []
+    for product, item in parsed:
+        previous = existing.get(product["productId"])
+        if previous and previous[0] == item.number:
+            aliases.setdefault(item.slug, set()).add(previous[1])
+            item.slug = previous[1]
+        else:
+            new_items.append(item)
+
+    # A new reprint may arrive in another set after the original was renamed.
+    new_numbers = {item.number for item in new_items}
+    cards = Card.objects.filter(game=games.POKEMON.key, number__in=new_numbers)
+    for number, name, slug in cards.values_list("number", "name", "slug"):
+        aliases.setdefault(pokemon.card_slug(name, number), set()).add(slug)
+
+    for item in new_items:
+        if matches := aliases.get(item.slug):
+            if len(matches) > 1:
+                raise TCGCSVError(f"Ambiguous card identity for {item.slug}")
+            item.slug = next(iter(matches))
+
+
 @transaction.atomic
 def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_of: datetime) -> Counter:
     stats: Counter = Counter()
@@ -80,10 +105,23 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
             log.info("Unrecognized tags %s in %r (%s)", result.unrecognized_tags, product["name"], set_obj)
         parsed.append((product, item))
 
+    set_prices = FinishPrice.objects.filter(printing__set=set_obj)
     if not parsed:
+        if set_prices.exists():
+            raise TCGCSVError("No card products for a previously priced set")
         return stats
 
     # --- Cards -------------------------------------------------------------
+    product_ids = [product["productId"] for product, _ in parsed]
+    existing = {
+        pid: (number, slug)
+        for pid, number, slug in Printing.objects.filter(
+            tcgplayer_product_id__in=product_ids, card__game=game.key
+        ).values_list("tcgplayer_product_id", "card__number", "card__slug")
+    }
+    if game == games.POKEMON:
+        _keep_pokemon_slugs(parsed, existing)
+
     # Card attributes come from the printing in the card's home set (OP05-067
     # from OP05) with standard art. Other printings only create missing cards.
     home_cards: dict[str, Card] = {}
@@ -118,12 +156,6 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
     card_ids = dict(Card.objects.filter(slug__in=slugs).values_list("slug", "id"))
 
     # --- Printings -------------------------------------------------------
-    product_ids = [product["productId"] for product, _ in parsed]
-    existing = set(
-        Printing.objects.filter(tcgplayer_product_id__in=product_ids).values_list(
-            "tcgplayer_product_id", flat=True
-        )
-    )
     printings = [
         Printing(
             tcgplayer_product_id=product["productId"],
@@ -157,7 +189,7 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
         ],
     )
     stats["printings"] += len(printings)
-    stats["new_printings"] += len(set(product_ids) - existing)
+    stats["new_printings"] += len(set(product_ids) - existing.keys())
 
     # --- Prices ----------------------------------------------------------
     printing_ids = dict(
@@ -165,19 +197,15 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
             "tcgplayer_product_id", "id"
         )
     )
-    # Listed cards' history is worth keeping for every game, the rest only where
-    # the catalog is small enough.
-    listable = {
-        product["productId"]
-        for product, item in parsed
-        if item.rarity in LISTED_RARITIES and item.result.is_standard_art
-    }
     current: dict[tuple[int, str], FinishPrice] = {}
-    history: dict[tuple[int, str], PriceHistory] = {}
+    unmatched_products = set()
     for row in prices:
         printing_id = printing_ids.get(row.get("productId"))
+        if printing_id is None:
+            unmatched_products.add(row.get("productId"))
+            continue
         finish = Finish.from_tcgplayer(row.get("subTypeName"))
-        if printing_id is None or finish is None:
+        if finish is None:
             continue
         market = _price(row.get("marketPrice"))
         key = (printing_id, finish)
@@ -188,11 +216,14 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
             low_price=_price(row.get("lowPrice")),
             updated_at=now,
         )
-        listed = row["productId"] in listable and market is not None and market >= settings.PLAYABLE_MIN_PRICE
-        if game.full_history or listed:
-            history[key] = PriceHistory(
-                printing_id=printing_id, finish=finish, date=as_of.date(), market_price=market
-            )
+
+    # Sealed products can have prices too. A price for a previously tracked
+    # card missing from the product feed, however, indicates an incomplete feed.
+    if (
+        unmatched_products
+        and set_prices.filter(printing__tcgplayer_product_id__in=unmatched_products).exists()
+    ):
+        raise TCGCSVError("Missing products for previously tracked prices")
 
     if current:
         FinishPrice.objects.bulk_create(
@@ -201,28 +232,29 @@ def sync_set(set_obj: Set, products: Iterable[dict], prices: Iterable[dict], as_
             unique_fields=["printing", "finish"],
             update_fields=["market_price", "low_price", "updated_at"],
         )
-        PriceHistory.objects.bulk_create(
-            history.values(),
-            update_conflicts=True,
-            unique_fields=["printing", "finish", "date"],
-            update_fields=["market_price"],
-        )
-
-        # A finish that dropped out of the feed must not keep its old price.
-        # Only prune when the feed had prices for this set: an empty feed is
-        # more likely an upstream glitch than every price disappearing.
+        # Reconcile every printing in the set, including retired products.
+        # Keep the printing and its history so it can return under the same ID.
         stale = [
             pk
-            for pk, printing_id, finish in FinishPrice.objects.filter(
-                printing_id__in=printing_ids.values()
-            ).values_list("pk", "printing_id", "finish")
+            for pk, printing_id, finish in set_prices.values_list("pk", "printing_id", "finish")
             if (printing_id, finish) not in current
         ]
         if stale:
             FinishPrice.objects.filter(pk__in=stale).delete()
             stats["stale_prices_removed"] += len(stale)
-    elif printing_ids:
-        log.warning("No prices in the feed for %s; keeping existing prices", set_obj)
+
+        history = set_prices if game.full_history else set_prices.playables()
+        PriceHistory.objects.bulk_create(
+            [
+                PriceHistory(printing_id=pid, finish=finish, date=as_of.date(), market_price=market)
+                for pid, finish, market in history.values_list("printing_id", "finish", "market_price")
+            ],
+            update_conflicts=True,
+            unique_fields=["printing", "finish", "date"],
+            update_fields=["market_price"],
+        )
+    elif set_prices.exists():
+        raise TCGCSVError("No usable prices for a previously priced set")
     stats["prices"] += len(current)
     return stats
 
@@ -231,22 +263,37 @@ def covered_games() -> str:
     return ",".join(game.key for game in games.GAMES)
 
 
-def last_full_run() -> SyncRun | None:
-    """The latest run that fetched every set, whatever its outcome."""
-    return SyncRun.objects.filter(is_partial=False).exclude(status=SyncRun.Status.SKIPPED).first()
+def latest_attempt() -> SyncRun | None:
+    """A targeted run can change prices even when the last full run succeeded."""
+    return SyncRun.objects.exclude(status=SyncRun.Status.SKIPPED).order_by("-started_at", "-pk").first()
 
 
-def has_new_game() -> bool:
-    """True when a game was added to the site and hasn't been synced yet."""
-    run = last_full_run()
-    return run is None or run.games != covered_games()
+def covers_all_games(run: SyncRun | None) -> bool:
+    """Only a complete, successful snapshot can be reused for a rebuild."""
+    return (
+        run is not None
+        and not run.is_partial
+        and run.status == SyncRun.Status.SUCCESS
+        and run.games == covered_games()
+    )
 
 
 def _groups(client: TCGCSVClient, errors: list[str]) -> Iterator[tuple[Game, dict]]:
     """Every set to sync. A game whose set list can't be fetched doesn't stop the others."""
     for game in games.GAMES:
         try:
-            groups = [group for group in client.groups(game.category_id) if game.wants_group(group)]
+            feed = client.groups(game.category_id)
+            if not feed:
+                raise TCGCSVError("Empty group feed")
+            groups = [group for group in feed if game.wants_group(group)]
+            if game == games.POKEMON:
+                # Resolve home-set name corrections before linking new reprints.
+                groups.sort(
+                    key=lambda g: (
+                        pokemon.classify_set(g.get("abbreviation") or "", g.get("name") or "")
+                        != SetType.BOOSTER
+                    )
+                )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             log.exception("Could not list the %s sets", game.name)
             errors.append(f"{game.name}: {exc}")
@@ -271,8 +318,7 @@ def run_sync(
     """
     client = client or TCGCSVClient()
     wanted = {code.strip().upper() for code in only_sets or [] if code.strip()}
-    last_full = last_full_run()
-    new_game = has_new_game()
+    previous = latest_attempt()
     run = SyncRun.objects.create(is_partial=bool(wanted), games=covered_games())
     stats: Counter = Counter()
     errors: list[str] = []
@@ -280,11 +326,15 @@ def run_sync(
         source_updated = client.last_updated()
         run.source_updated_at = source_updated
 
+        if SyncRun.objects.filter(
+            status=SyncRun.Status.SUCCESS, source_updated_at__gt=source_updated
+        ).exists():
+            raise TCGCSVError("Source timestamp predates the latest successful sync")
+
         up_to_date = (
-            last_full is not None
-            and last_full.status == SyncRun.Status.SUCCESS
-            and last_full.source_updated_at == source_updated
-            and not new_game
+            previous is not None
+            and covers_all_games(previous)
+            and previous.source_updated_at == source_updated
         )
         if up_to_date and not force and not wanted:
             run.status = SyncRun.Status.SKIPPED
@@ -300,15 +350,16 @@ def run_sync(
             matched.add(code)
             label = code or str(group.get("groupId", "?"))
             try:
-                set_obj = upsert_set(game, group)
-                label = set_obj.code
+                group_id = group["groupId"]
+                products = client.products(game.category_id, group_id)
+                prices = client.prices(game.category_id, group_id)
+                with transaction.atomic():
+                    set_obj = upsert_set(game, group)
+                    stats.update(sync_set(set_obj, products, prices, as_of=source_updated))
                 stats["sets"] += 1
                 if set_obj.tcgplayer_group_id not in known_groups:
                     stats["new_sets"] += 1
                     log.info("New set: %s (%s)", set_obj.code, set_obj.name)
-                products = client.products(game.category_id, set_obj.tcgplayer_group_id)
-                prices = client.prices(game.category_id, set_obj.tcgplayer_group_id)
-                stats.update(sync_set(set_obj, products, prices, as_of=source_updated))
             except Exception as exc:  # pylint: disable=broad-exception-caught  # keep going; report at the end
                 log.exception("Sync failed for set %s", label)
                 errors.append(f"{label}: {exc}")

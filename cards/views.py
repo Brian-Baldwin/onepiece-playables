@@ -32,7 +32,7 @@ def last_sync() -> SyncRun | None:
 
 
 def parse_min_price(raw: str | None, threshold: Decimal) -> Decimal | None:
-    """A visitor-chosen minimum price, or None when it doesn't raise the threshold.
+    """A visitor-chosen minimum price, or None when absent or below the threshold.
 
     Rejects anything that isn't a finite number, and clamps to what the price
     column can hold so the query never fails validation.
@@ -41,7 +41,7 @@ def parse_min_price(raw: str | None, threshold: Decimal) -> Decimal | None:
         value = Decimal((raw or "").strip())
     except InvalidOperation:
         return None
-    if not value.is_finite() or value <= threshold:
+    if not value.is_finite() or value < threshold:
         return None
     return min(value, MAX_PRICE).quantize(Decimal("0.01"))
 
@@ -106,7 +106,7 @@ def playables_context(game: Game, params: QueryDict | dict, page_size: int | Non
         "color": color,
         "query": query,
         "sort": sort,
-        "min_price": min_price or "",
+        "min_price": min_price if min_price is not None else "",
         "threshold": threshold,
         "querystring": querystring.urlencode(),
     }
@@ -118,8 +118,11 @@ def playables(request, game_key):
 
 
 def card_detail_context(card: Card) -> dict:
+    available = card.printings.all()
+    if card.game == games.POKEMON.key:
+        available = available.filter(set__published_on__gte=settings.POKEMON_SINCE)
     printings = list(
-        card.printings.select_related("set")
+        available.select_related("set")
         .prefetch_related("prices")
         .order_by("set__published_on", "tcgplayer_product_id")
     )

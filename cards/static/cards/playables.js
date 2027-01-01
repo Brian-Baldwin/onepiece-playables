@@ -71,8 +71,9 @@
     const pattern = params.get('pattern')
     const rawQuery = (params.get('q') ?? '').trim()
     const query = rawQuery.toLowerCase()
-    const requested = Number(params.get('min'))
-    const min = Number.isFinite(requested) && requested > threshold ? requested : null
+    const rawMin = (params.get('min') ?? '').trim()
+    const requested = Number(rawMin)
+    const min = rawMin && Number.isFinite(requested) && requested >= threshold ? requested : null
     const sort = Object.hasOwn(SORTS, params.get('sort')) ? params.get('sort') : 'price'
 
     const matches = tiles.filter(

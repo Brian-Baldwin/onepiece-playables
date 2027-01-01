@@ -54,9 +54,11 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-`sync_prices` skips the work when TCGCSV hasn't published new data since the
-last successful run. Use `--force` to sync anyway, and `--set OP09` (repeatable)
-to sync specific sets.
+`sync_prices` skips unchanged data after a successful full run. Use `--force`
+to refresh the same snapshot or `--set OP09` (repeatable) to sync specific sets.
+Both options reject data older than the latest successful sync. Empty
+group lists and missing feeds for previously priced sets fail the run so a
+corrected feed can be retried at the same timestamp.
 
 Without the dev container, set `DJANGO_DEBUG=1`; with no `DATABASE_URL` the app
 falls back to SQLite.
@@ -70,6 +72,11 @@ The site runs as static files, so nothing is billed between updates:
   SQLite database from S3, syncs prices, rebuilds the pages and uploads what
   changed. If a sync fails, the live site stays as it was and you get an email.
 - **GitHub Actions** deploys every push to `main` once the tests pass.
+
+The publisher holds a lock in the site bucket through cache invalidation.
+Deploys wait for an active publish to finish. If Lambda times out, the next
+publisher can replace the lock once it is 11 minutes old. After a failed or
+targeted sync, even a rebuild runs a full sync before changing the live pages.
 
 ### First-time setup
 

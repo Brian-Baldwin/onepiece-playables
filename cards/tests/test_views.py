@@ -74,4 +74,6 @@ def test_card_detail_404(client, synced):
 def test_visitor_minimum_applies_to_overridden_cards(client, synced):
     Card.objects.filter(number="OP05-001").update(playable_override=True)  # $0.10 common
     assert 12 in listed_ids(client.get(reverse("cards:playables")))
+    assert 12 in listed_ids(client.get(reverse("cards:playables"), {"min": ""}))
+    assert listed_ids(client.get(reverse("cards:playables"), {"min": "1.00"})) == {10, 20}
     assert listed_ids(client.get(reverse("cards:playables"), {"min": "2"})) == {10}

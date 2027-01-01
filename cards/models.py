@@ -157,6 +157,8 @@ class FinishPriceQuerySet(models.QuerySet):
         if min_price is not None:
             forced &= Q(market_price__gte=min_price)
         return self.filter(
+            ~Q(printing__set__game=games.POKEMON.key)
+            | Q(printing__set__published_on__gte=settings.POKEMON_SINCE),
             printing__rarity__in=LISTED_RARITIES,
             printing__variant__in=STANDARD_ART_VARIANTS,
             market_price__isnull=False,

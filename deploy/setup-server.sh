@@ -150,7 +150,6 @@ if [[ -n $public_ip && $resolved != "$public_ip" ]]; then
 fi
 
 # --- Start ------------------------------------------------------------------
-chmod +x "$DEPLOY_DIR/backup.sh"
 cd "$DEPLOY_DIR"
 
 log "Building and starting Postgres, Django and Caddy"
